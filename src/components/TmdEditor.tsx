@@ -1,6 +1,7 @@
 import * as React from "react";
 import { TmdFile, TmdExercise } from "../TmdParser";
 import { App, IconName, setIcon, TFile } from "obsidian";
+import { TimerWidget } from "./TimerWidget";
 
 interface TmdEditorProps {
   tmd: TmdFile;
@@ -950,6 +951,7 @@ export const TmdEditor: React.FC<TmdEditorProps> = ({ tmd: initialTmd, refTmd, f
           />
         </EditorModal>
       )}
+      <TimerWidget />
       {showFileNameDialog && (
         <EditorModal
           title="Переименовать файл"
