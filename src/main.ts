@@ -6,11 +6,13 @@ import { TmdView, TMD_VIEW_TYPE } from "./TmdView";
 interface TmdSettings {
   showAutoSaveNotification: boolean;
   showQuotes: boolean;
+  showTimer: boolean;
 }
 
 const DEFAULT_SETTINGS: TmdSettings = {
   showAutoSaveNotification: true,
   showQuotes: true,
+  showTimer: true,
 };
 
 export default class TmdPlugin extends Plugin {
@@ -149,6 +151,16 @@ class TmdSettingTab extends PluginSettingTab {
         .setValue(this.plugin.settings.showQuotes)
         .onChange(async (value) => {
           this.plugin.settings.showQuotes = value;
+          await this.plugin.saveSettings();
+        }));
+
+    new Setting(containerEl)
+      .setName("Показ таймера")
+      .setDesc("Показывать кнопку таймера на 3 минуты в правом нижнем углу редактора")
+      .addToggle(toggle => toggle
+        .setValue(this.plugin.settings.showTimer)
+        .onChange(async (value) => {
+          this.plugin.settings.showTimer = value;
           await this.plugin.saveSettings();
         }));
   }
