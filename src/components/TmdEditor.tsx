@@ -9,6 +9,7 @@ interface TmdEditorProps {
   file?: TFile | null;
   app?: App;
   showQuotes?: boolean;
+  showTimer?: boolean;
 }
 
 type ButtonVariant = "primary" | "secondary" | "ghost" | "danger" | "dashed";
@@ -427,7 +428,7 @@ function pickRandom<T>(arr: T[]): T | undefined {
   return arr[Math.floor(Math.random() * arr.length)];
 }
 
-export const TmdEditor: React.FC<TmdEditorProps> = ({ tmd: initialTmd, refTmd, file, app, showQuotes = true }) => {
+export const TmdEditor: React.FC<TmdEditorProps> = ({ tmd: initialTmd, refTmd, file, app, showQuotes = true, showTimer = true }) => {
   const [tmd, setTmd] = React.useState<TmdFile>(initialTmd);
   const [dirty, setDirty] = React.useState(false);
   const [quote, setQuote] = React.useState<string | null>(null);
@@ -951,7 +952,7 @@ export const TmdEditor: React.FC<TmdEditorProps> = ({ tmd: initialTmd, refTmd, f
           />
         </EditorModal>
       )}
-      <TimerWidget />
+      {showTimer && <TimerWidget />}
       {showFileNameDialog && (
         <EditorModal
           title="Переименовать файл"
