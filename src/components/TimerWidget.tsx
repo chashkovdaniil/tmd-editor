@@ -125,7 +125,7 @@ export const TimerWidget: React.FC = () => {
 
   const wrapperStyle: React.CSSProperties = {
     position: "fixed",
-    bottom: 24,
+    bottom: 80,
     right: 24,
     zIndex: 200,
   };
