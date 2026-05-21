@@ -72,6 +72,7 @@ export class TmdView extends FileView {
         app={this.app}
         showQuotes={this.plugin.settings.showQuotes}
         showTimer={this.plugin.settings.showTimer}
+        showGreeting={this.plugin.settings.showGreeting}
       />,
       this.containerEl.children[1]
     );

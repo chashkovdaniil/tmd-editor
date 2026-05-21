@@ -7,12 +7,14 @@ interface TmdSettings {
   showAutoSaveNotification: boolean;
   showQuotes: boolean;
   showTimer: boolean;
+  showGreeting: boolean;
 }
 
 const DEFAULT_SETTINGS: TmdSettings = {
   showAutoSaveNotification: true,
   showQuotes: true,
   showTimer: true,
+  showGreeting: true,
 };
 
 export default class TmdPlugin extends Plugin {
@@ -161,6 +163,16 @@ class TmdSettingTab extends PluginSettingTab {
         .setValue(this.plugin.settings.showTimer)
         .onChange(async (value) => {
           this.plugin.settings.showTimer = value;
+          await this.plugin.saveSettings();
+        }));
+
+    new Setting(containerEl)
+      .setName("Показ приветствия")
+      .setDesc("Показывать приветствие в начале редактора в зависимости от времени суток")
+      .addToggle(toggle => toggle
+        .setValue(this.plugin.settings.showGreeting)
+        .onChange(async (value) => {
+          this.plugin.settings.showGreeting = value;
           await this.plugin.saveSettings();
         }));
   }
