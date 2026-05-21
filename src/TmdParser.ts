@@ -41,47 +41,44 @@ export function parseTmd(content: string): TmdFile {
   while (lines[i] && lines[i].trim() === "") i++;
 
   while (i < lines.length) {
-    // Сбор заметок до упражнения
-    let noteLines: string[] = [];
-    while (i < lines.length && !lines[i].startsWith("### ")) {
-      if (lines[i].trim() !== "") noteLines.push(lines[i]);
-      i++;
-    }
-    let note = noteLines.length > 0 ? noteLines.join("\n") : undefined;
+    // Пропустить строки до следующего заголовка упражнения
+    while (i < lines.length && !lines[i].startsWith("### ")) i++;
 
-    // Если дошли до конца файла — выходим
     if (i >= lines.length) break;
 
-    // Если нашли упражнение
-    if (lines[i].startsWith("### ")) {
-      const name = lines[i].slice(4).trim();
+    const name = lines[i].slice(4).trim();
+    i++;
+
+    // Примечание — строки-цитаты (> ...) сразу после заголовка
+    const noteLines: string[] = [];
+    while (i < lines.length && lines[i].startsWith(">")) {
+      const raw = lines[i];
+      noteLines.push(raw.startsWith("> ") ? raw.slice(2) : raw.slice(1));
       i++;
-
-      // Пропустить пустые строки после заголовка упражнения
-      while (lines[i] && lines[i].trim() === "") i++;
-
-      // Сбор таблицы (включая пустые строки между строками таблицы)
-      let tableLines: string[] = [];
-      while (i < lines.length) {
-        if (lines[i].trim() === "") {
-          i++;
-          continue;
-        }
-        if (lines[i].trim().startsWith("|")) {
-          tableLines.push(lines[i]);
-          i++;
-          continue;
-        }
-        break;
-      }
-      const table = parseTable(tableLines);
-
-      exercises.push({ name, note, table });
-      console.log(`[TMD] TmdParser: упражнение '${name}'`, { note, table });
     }
+    const note = noteLines.length > 0 ? noteLines.join("\n") : undefined;
 
-    // Пропустить все строки до следующего упражнения (включая пустые и мусорные)
-    while (i < lines.length && !lines[i].startsWith("### ")) i++;
+    // Пропустить пустые строки перед таблицей
+    while (lines[i] && lines[i].trim() === "") i++;
+
+    // Сбор таблицы
+    const tableLines: string[] = [];
+    while (i < lines.length) {
+      if (lines[i].trim() === "") {
+        i++;
+        continue;
+      }
+      if (lines[i].trim().startsWith("|")) {
+        tableLines.push(lines[i]);
+        i++;
+        continue;
+      }
+      break;
+    }
+    const table = parseTable(tableLines);
+
+    exercises.push({ name, note, table });
+    console.log(`[TMD] TmdParser: упражнение '${name}'`, { note, table });
   }
 
   const result = { title, exercises };
@@ -97,10 +94,12 @@ export function serializeTmd(tmd: TmdFile): string {
     lines.push("");
   }
   tmd.exercises.forEach(ex => {
-    if (ex.note) {
-      lines.push(...ex.note.split("\n"));
-    }
     lines.push(`### ${ex.name}`);
+    if (ex.note) {
+      ex.note.split("\n").forEach(line => lines.push(`> ${line}`));
+    }
+    lines.push("");
+    lines.push("");
     ex.table.forEach(row => {
       lines.push(`| ${row.join(" | ")} |`);
     });
