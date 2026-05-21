@@ -225,6 +225,21 @@ const editorStyles: Record<string, React.CSSProperties> = {
     color: "var(--text-normal)",
     outline: "none",
   },
+  modalTextarea: {
+    width: "100%",
+    boxSizing: "border-box",
+    marginBottom: 14,
+    padding: "10px 12px",
+    border: "1px solid var(--background-modifier-border)",
+    borderRadius: 10,
+    background: "var(--background-primary)",
+    color: "var(--text-normal)",
+    outline: "none",
+    resize: "vertical",
+    minHeight: 80,
+    fontFamily: "inherit",
+    fontSize: "inherit",
+  },
   modalActions: {
     display: "flex",
     justifyContent: "flex-end",
@@ -460,6 +475,10 @@ export const TmdEditor: React.FC<TmdEditorProps> = ({ tmd: initialTmd, refTmd, f
   const [editIdx, setEditIdx] = React.useState<number | null>(null);
   const [editName, setEditName] = React.useState("");
   const [showEditDialog, setShowEditDialog] = React.useState(false);
+
+  const [noteEditIdx, setNoteEditIdx] = React.useState<number | null>(null);
+  const [noteEditValue, setNoteEditValue] = React.useState("");
+  const [showNoteDialog, setShowNoteDialog] = React.useState(false);
 
   // --- Состояния для редактирования имени файла ---
   const [showFileNameDialog, setShowFileNameDialog] = React.useState(false);
@@ -726,6 +745,32 @@ export const TmdEditor: React.FC<TmdEditorProps> = ({ tmd: initialTmd, refTmd, f
     setEditName("");
   };
 
+  const handleEditNote = (idx: number) => {
+    setNoteEditIdx(idx);
+    setNoteEditValue(tmd.exercises[idx].note || "");
+    setShowNoteDialog(true);
+  };
+
+  const confirmEditNote = () => {
+    if (noteEditIdx === null) return;
+    setTmd(prev => {
+      setDirty(true);
+      const exercises = [...prev.exercises];
+      const note = noteEditValue.trim() || undefined;
+      exercises[noteEditIdx] = { ...exercises[noteEditIdx], note };
+      return { ...prev, exercises };
+    });
+    setShowNoteDialog(false);
+    setNoteEditIdx(null);
+    setNoteEditValue("");
+  };
+
+  const cancelEditNote = () => {
+    setShowNoteDialog(false);
+    setNoteEditIdx(null);
+    setNoteEditValue("");
+  };
+
   React.useEffect(() => {
     console.log("[TMD] TmdEditor: Монтирование компонента");
     return () => {
@@ -781,6 +826,14 @@ export const TmdEditor: React.FC<TmdEditorProps> = ({ tmd: initialTmd, refTmd, f
                 <h3 style={editorStyles.exerciseName}>{ex.name}</h3>
               </div>
               <div style={editorStyles.headerActions}>
+                <EditorButton
+                  compact
+                  title={ex.note ? "Редактировать примечание" : "Добавить примечание"}
+                  variant="ghost"
+                  onClick={() => handleEditNote(idx)}
+                >
+                  <ObsidianIcon icon="message-square" />
+                </EditorButton>
                 <EditorButton
                   compact
                   title="Редактировать название"
@@ -970,6 +1023,27 @@ export const TmdEditor: React.FC<TmdEditorProps> = ({ tmd: initialTmd, refTmd, f
             onChange={e => setEditName(e.target.value)}
             style={editorStyles.modalInput}
             placeholder="Название упражнения"
+            autoFocus
+          />
+        </EditorModal>
+      )}
+      {showNoteDialog && (
+        <EditorModal
+          title="Примечание к упражнению"
+          actions={(
+            <>
+              <EditorButton onClick={cancelEditNote}>Отмена</EditorButton>
+              <EditorButton onClick={confirmEditNote} variant="primary">
+                Сохранить
+              </EditorButton>
+            </>
+          )}
+        >
+          <textarea
+            value={noteEditValue}
+            onChange={e => setNoteEditValue(e.target.value)}
+            style={editorStyles.modalTextarea as React.CSSProperties}
+            placeholder="Примечание (оставьте пустым, чтобы удалить)"
             autoFocus
           />
         </EditorModal>
