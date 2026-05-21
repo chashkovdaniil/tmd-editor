@@ -37,51 +37,54 @@ export function parseTmd(content: string): TmdFile {
     i++;
   }
 
-  // Пропустить пустые строки
-  while (lines[i] && lines[i].trim() === "") i++;
-
   while (i < lines.length) {
-    // Сбор заметок до упражнения
-    let noteLines: string[] = [];
-    while (i < lines.length && !lines[i].startsWith("### ")) {
-      if (lines[i].trim() !== "") noteLines.push(lines[i]);
+    // Пропустить всё до следующего упражнения
+    if (!lines[i].startsWith("### ")) {
+      i++;
+      continue;
+    }
+
+    // Заголовок упражнения
+    const name = lines[i].slice(4).trim();
+    i++;
+
+    // Пропустить пустые строки после заголовка
+    while (i < lines.length && lines[i].trim() === "") i++;
+
+    // Сбор строк примечания (до первой строки таблицы или следующего упражнения)
+    const noteLines: string[] = [];
+    while (
+      i < lines.length &&
+      !lines[i].trim().startsWith("|") &&
+      !lines[i].startsWith("### ") &&
+      lines[i].trim() !== ""
+    ) {
+      noteLines.push(lines[i]);
       i++;
     }
-    let note = noteLines.length > 0 ? noteLines.join("\n") : undefined;
+    const note = noteLines.length > 0 ? noteLines.join("\n") : undefined;
 
-    // Если дошли до конца файла — выходим
-    if (i >= lines.length) break;
+    // Пропустить пустые строки перед таблицей
+    while (i < lines.length && lines[i].trim() === "") i++;
 
-    // Если нашли упражнение
-    if (lines[i].startsWith("### ")) {
-      const name = lines[i].slice(4).trim();
-      i++;
-
-      // Пропустить пустые строки после заголовка упражнения
-      while (lines[i] && lines[i].trim() === "") i++;
-
-      // Сбор таблицы (включая пустые строки между строками таблицы)
-      let tableLines: string[] = [];
-      while (i < lines.length) {
-        if (lines[i].trim() === "") {
-          i++;
-          continue;
-        }
-        if (lines[i].trim().startsWith("|")) {
-          tableLines.push(lines[i]);
-          i++;
-          continue;
-        }
-        break;
+    // Сбор строк таблицы
+    const tableLines: string[] = [];
+    while (i < lines.length) {
+      if (lines[i].trim() === "") {
+        i++;
+        continue;
       }
-      const table = parseTable(tableLines);
-
-      exercises.push({ name, note, table });
-      console.log(`[TMD] TmdParser: упражнение '${name}'`, { note, table });
+      if (lines[i].trim().startsWith("|")) {
+        tableLines.push(lines[i]);
+        i++;
+        continue;
+      }
+      break;
     }
+    const table = parseTable(tableLines);
 
-    // Пропустить все строки до следующего упражнения (включая пустые и мусорные)
-    while (i < lines.length && !lines[i].startsWith("### ")) i++;
+    exercises.push({ name, note, table });
+    console.log(`[TMD] TmdParser: упражнение '${name}'`, { note, table });
   }
 
   const result = { title, exercises };
@@ -97,10 +100,10 @@ export function serializeTmd(tmd: TmdFile): string {
     lines.push("");
   }
   tmd.exercises.forEach(ex => {
+    lines.push(`### ${ex.name}`);
     if (ex.note) {
       lines.push(...ex.note.split("\n"));
     }
-    lines.push(`### ${ex.name}`);
     ex.table.forEach(row => {
       lines.push(`| ${row.join(" | ")} |`);
     });
@@ -109,4 +112,4 @@ export function serializeTmd(tmd: TmdFile): string {
   const result = lines.join("\n").replace(/\n+$/g, "\n");
   console.log("[TMD] TmdParser: результат сериализации", result);
   return result;
-} 
+}

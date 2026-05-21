@@ -777,7 +777,55 @@ export const TmdEditor: React.FC<TmdEditorProps> = ({ tmd: initialTmd, refTmd, f
                 </EditorButton>
               </div>
             </div>
-            {ex.note && <div style={editorStyles.note}>{ex.note}</div>}
+            {noteEditIdx === idx ? (
+              <div style={editorStyles.noteEdit}>
+                <textarea
+                  value={noteEditText}
+                  onChange={e => setNoteEditText(e.target.value)}
+                  style={editorStyles.noteTextarea}
+                  placeholder="Примечание к упражнению"
+                  autoFocus
+                />
+                <div style={editorStyles.noteEditActions}>
+                  <EditorButton onClick={handleCancelNote}>Отмена</EditorButton>
+                  <EditorButton onClick={() => handleSaveNote(idx)} variant="primary">
+                    Сохранить
+                  </EditorButton>
+                </div>
+              </div>
+            ) : ex.note ? (
+              <div style={editorStyles.note}>
+                <div style={editorStyles.noteContent}>
+                  <p style={editorStyles.noteText}>{ex.note}</p>
+                  <div style={editorStyles.noteActions}>
+                    <EditorButton
+                      compact
+                      variant="ghost"
+                      title="Редактировать примечание"
+                      onClick={() => handleEditNote(idx, ex.note!)}
+                    >
+                      <ObsidianIcon icon="pencil" />
+                    </EditorButton>
+                    <EditorButton
+                      compact
+                      variant="danger"
+                      title="Удалить примечание"
+                      onClick={() => handleDeleteNote(idx)}
+                    >
+                      <ObsidianIcon icon="trash-2" />
+                    </EditorButton>
+                  </div>
+                </div>
+              </div>
+            ) : (
+              <EditorButton
+                onClick={() => handleAddNote(idx)}
+                variant="dashed"
+                style={{ marginBottom: 10, fontSize: 12 }}
+              >
+                + Примечание
+              </EditorButton>
+            )}
             <div style={editorStyles.tableWrap}>
               <table style={editorStyles.table}>
                 <tbody>
