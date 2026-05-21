@@ -10,6 +10,7 @@ interface TmdEditorProps {
   app?: App;
   showQuotes?: boolean;
   showTimer?: boolean;
+  showGreeting?: boolean;
 }
 
 type ButtonVariant = "primary" | "secondary" | "ghost" | "danger" | "dashed";
@@ -267,6 +268,16 @@ const editorStyles: Record<string, React.CSSProperties> = {
     color: "var(--text-error)",
     fontSize: 13,
   },
+  greetingCard: {
+    marginBottom: 12,
+    padding: "12px 18px",
+    border: "1px solid var(--background-modifier-border)",
+    borderRadius: 12,
+    background: "var(--background-secondary)",
+    color: "var(--text-normal)",
+    fontSize: 16,
+    fontWeight: 600,
+  },
 };
 
 const buttonBaseStyle: React.CSSProperties = {
@@ -413,6 +424,14 @@ const EditorModal: React.FC<EditorModalProps> = ({ actions, children, title }) =
   </div>
 );
 
+function getGreeting(): string {
+  const hour = new Date().getHours();
+  if (hour >= 6 && hour < 12) return "Доброе утро!";
+  if (hour >= 12 && hour < 17) return "Добрый день!";
+  if (hour >= 17 && hour < 23) return "Добрый вечер!";
+  return "Доброй ночи!";
+}
+
 const QUOTES_FILE_PATH = "Работа над собой 🥃/Цитаты.md";
 
 function parseQuotes(content: string): string[] {
@@ -428,7 +447,7 @@ function pickRandom<T>(arr: T[]): T | undefined {
   return arr[Math.floor(Math.random() * arr.length)];
 }
 
-export const TmdEditor: React.FC<TmdEditorProps> = ({ tmd: initialTmd, refTmd, file, app, showQuotes = true, showTimer = true }) => {
+export const TmdEditor: React.FC<TmdEditorProps> = ({ tmd: initialTmd, refTmd, file, app, showQuotes = true, showTimer = true, showGreeting = true }) => {
   const [tmd, setTmd] = React.useState<TmdFile>(initialTmd);
   const [dirty, setDirty] = React.useState(false);
   const [quote, setQuote] = React.useState<string | null>(null);
@@ -730,6 +749,9 @@ export const TmdEditor: React.FC<TmdEditorProps> = ({ tmd: initialTmd, refTmd, f
             Переименовать
           </EditorButton>
         </div>
+      )}
+      {showGreeting && (
+        <div style={editorStyles.greetingCard}>{getGreeting()}</div>
       )}
       {showQuotes && quoteError && (
         <div style={editorStyles.quoteError}>
