@@ -1,97 +1,96 @@
-import { ItemView, WorkspaceLeaf, TFile, Notice, FileView } from "obsidian";
+import { FileView, Notice, TFile, WorkspaceLeaf } from "obsidian";
 import * as React from "react";
 import * as ReactDOM from "react-dom";
 import { TmdEditor } from "./components/TmdEditor";
 import { loadExerciseCatalog } from "./exerciseCatalog";
-import { parseTmd, serializeTmd, TmdFile } from "./TmdParser";
+import type TmdPlugin from "./main";
+import type { TmdFile } from "./TmdParser";
+import type { WorkoutStore } from "./workoutStore";
 
 export const TMD_VIEW_TYPE = "tmd-view";
 
 export class TmdView extends FileView {
-  private tmdFile: TmdFile | null = null;
-  private isLoaded: boolean = false;
-  private plugin: any; // TmdPlugin
+  private generation = 0;
 
-  constructor(leaf: WorkspaceLeaf, plugin: any) {
+  constructor(leaf: WorkspaceLeaf, private plugin: TmdPlugin, private store: WorkoutStore) {
     super(leaf);
-    this.plugin = plugin;
-    console.log("[TMD] TmdView: constructor", leaf);
   }
 
   getViewType() {
-    console.log("[TMD] TmdView: getViewType");
     return TMD_VIEW_TYPE;
   }
 
   getDisplayText() {
-    console.log("[TMD] TmdView: getDisplayText");
     return "TMD Workout Editor";
   }
 
-  async onLoadFile(file: TFile) {
-    console.log("[TMD] TmdView: onLoadFile", file.path);
-    const content = await this.app.vault.read(file);
-    const tmd = parseTmd(content);
-    this.tmdFile = tmd;
-    this.isLoaded = true;
-    this.renderEditor();
+  private showStatus(message: string) {
+    ReactDOM.render(
+      <div style={{ padding: 32, color: "var(--text-muted)", textAlign: "center" }}>
+        {message}
+      </div>,
+      this.containerEl.children[1]
+    );
   }
 
-  renderEditor() {
-    console.log("[TMD] TmdView: renderEditor", this.isLoaded, this.tmdFile);
-    if (!this.isLoaded || !this.tmdFile) {
-      ReactDOM.render(
-        <div
-          style={{
-            padding: 32,
-            color: "var(--text-muted)",
-            textAlign: "center",
-          }}
-        >
-          Загрузка...
-        </div>,
-        this.containerEl.children[1]
-      );
+  async onLoadFile(file: TFile) {
+    const generation = ++this.generation;
+    const session = {};
+    this.showStatus("Загрузка...");
+    let tmd: TmdFile;
+    try {
+      tmd = await this.store.load(file, session);
+    } catch (error) {
+      if (generation !== this.generation) return;
+      const message = "Не удалось открыть тренировку. " + String(error);
+      this.showStatus(message);
+      new Notice(message);
       return;
     }
-    const refTmd = async (newTmd: TmdFile) => {
-      this.tmdFile = newTmd;
-      if (this.file) {
-        const md = serializeTmd(this.tmdFile);
-        await this.app.vault.modify(this.file, md);
-        if (this.plugin.settings.showAutoSaveNotification) {
+    if (generation !== this.generation) return;
+
+    // Bind writes to this session's file, even if the leaf navigates during a save.
+    const save = async (changed: TmdFile) => {
+      try {
+        await this.store.save(file, changed, session);
+        if (generation === this.generation && this.plugin.settings.showAutoSaveNotification) {
           new Notice("Файл автосохранён");
         }
-        console.log("[TMD] TmdView: Файл автосохранён", this.file.path);
+      } catch (error) {
+        new Notice("Не удалось сохранить " + file.name + ". " + String(error));
       }
     };
+
     ReactDOM.render(
       <TmdEditor
-        tmd={this.tmdFile}
-        refTmd={refTmd}
-        file={this.file}
+        key={generation}
+        tmd={tmd}
+        refTmd={save}
+        file={file}
         app={this.app}
-        loadExercises={async () => this.file
-          ? loadExerciseCatalog(this.app.vault.adapter, this.file.path)
-          : []}
+        renameFile={async newPath => {
+          try {
+            await this.store.rename(file, newPath);
+          } catch (error) {
+            new Notice("Не удалось переименовать тренировку. " + String(error));
+            throw error;
+          }
+        }}
+        loadExercises={() => loadExerciseCatalog(this.app.vault.adapter, file.path)}
         showQuotes={this.plugin.settings.showQuotes}
         showTimer={this.plugin.settings.showTimer}
         showGreeting={this.plugin.settings.showGreeting}
       />,
       this.containerEl.children[1]
     );
-    console.log("[TMD] TmdView: React-компонент отрендерен");
   }
 
   async onOpen() {
-    console.log("[TMD] TmdView: onOpen");
-    this.isLoaded = false;
-    this.tmdFile = null;
-    this.renderEditor();
+    this.showStatus("Загрузка...");
   }
 
   async onClose() {
-    console.log("[TMD] TmdView: onClose");
+    this.generation++;
     ReactDOM.unmountComponentAtNode(this.containerEl.children[1]);
   }
 }

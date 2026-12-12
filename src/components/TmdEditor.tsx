@@ -3,10 +3,12 @@ import { TmdFile, TmdExercise } from "../TmdParser";
 import { App, IconName, setIcon, TFile } from "obsidian";
 import { TimerWidget } from "./TimerWidget";
 import { ExerciseNameField } from "./ExerciseNameField";
+import { exerciseKey, weightHints } from "../weightHints";
 import type { CatalogExercise } from "../exerciseCatalog";
 
 interface TmdEditorProps {
   loadExercises?: () => Promise<CatalogExercise[]>;
+  renameFile?: (newPath: string) => Promise<void>;
   tmd: TmdFile;
   refTmd?: (tmd: TmdFile) => void;
   file?: TFile | null;
@@ -127,6 +129,7 @@ const editorStyles: Record<string, React.CSSProperties> = {
     fontStyle: "italic",
   },
   tableWrap: {
+    containerType: "inline-size",
     overflowX: "auto",
   },
   table: {
@@ -177,6 +180,7 @@ const editorStyles: Record<string, React.CSSProperties> = {
   },
   rowActions: {
     display: "flex",
+    flexWrap: "wrap",
     gap: 6,
   },
   exerciseFooter: {
@@ -453,7 +457,19 @@ function getGreeting(): string {
   return "Доброй ночи!";
 }
 
-const QUOTES_FILE_PATH = "Работа над собой 🥃/Цитаты.md";
+function findQuotes(app: App, file?: TFile | null): TFile | undefined {
+  const folders = file?.path.split("/").slice(0, -1) ?? [];
+  const paths = new Set(["Работа над собой 🥃/Цитаты.md"]);
+  for (let i = folders.length; i >= 0; i--) {
+    const prefix = folders.slice(0, i);
+    paths.add([...prefix, "Цитаты.md"].join("/"));
+    paths.add([...prefix, "Идеи и вдохновение", "Цитаты.md"].join("/"));
+  }
+  for (const path of paths) {
+    const candidate = app.vault.getAbstractFileByPath(path);
+    if (candidate instanceof TFile) return candidate;
+  }
+}
 
 function parseQuotes(content: string): string[] {
   return content
@@ -468,7 +484,7 @@ function pickRandom<T>(arr: T[]): T | undefined {
   return arr[Math.floor(Math.random() * arr.length)];
 }
 
-export const TmdEditor: React.FC<TmdEditorProps> = ({ tmd: initialTmd, refTmd, loadExercises, file, app, showQuotes = true, showTimer = true, showGreeting = true }) => {
+export const TmdEditor: React.FC<TmdEditorProps> = ({ tmd: initialTmd, refTmd, loadExercises, renameFile, file, app, showQuotes = true, showTimer = true, showGreeting = true }) => {
   const [tmd, setTmd] = React.useState<TmdFile>(initialTmd);
   const [dirty, setDirty] = React.useState(false);
   const [quote, setQuote] = React.useState<string | null>(null);
@@ -482,6 +498,32 @@ export const TmdEditor: React.FC<TmdEditorProps> = ({ tmd: initialTmd, refTmd, l
   const [editName, setEditName] = React.useState("");
   const [showEditDialog, setShowEditDialog] = React.useState(false);
 
+  const [catalog, setCatalog] = React.useState<CatalogExercise[]>([]);
+  const [catalogFailed, setCatalogFailed] = React.useState(false);
+  const [catalogRevision, refreshCatalog] = React.useReducer(n => n + 1, 0);
+  const basename = file?.basename ?? "";
+
+  // Reuse the same catalog for the suggestions and the weight column.
+  React.useEffect(() => {
+    if (!loadExercises) return;
+    let cancelled = false;
+    loadExercises().then(
+      rows => {
+        if (cancelled) return;
+        setCatalog(rows);
+        setCatalogFailed(false);
+      },
+      () => {
+        if (cancelled) return;
+        setCatalog([]);
+        setCatalogFailed(true);
+      }
+    );
+    return () => { cancelled = true; };
+  }, [loadExercises, file?.path, catalogRevision]);
+
+  const hints = React.useMemo(() => weightHints(basename, catalog), [basename, catalog]);
+
   const [noteEditIdx, setNoteEditIdx] = React.useState<number | null>(null);
   const [noteEditValue, setNoteEditValue] = React.useState("");
   const [showNoteDialog, setShowNoteDialog] = React.useState(false);
@@ -489,6 +531,7 @@ export const TmdEditor: React.FC<TmdEditorProps> = ({ tmd: initialTmd, refTmd, l
   // --- Состояния для редактирования имени файла ---
   const [showFileNameDialog, setShowFileNameDialog] = React.useState(false);
   const [fileNameInput, setFileNameInput] = React.useState(file ? file.basename : "");
+  const [renaming, setRenaming] = React.useState(false);
   const [fileNameError, setFileNameError] = React.useState("");
 
   React.useEffect(() => {
@@ -506,7 +549,7 @@ export const TmdEditor: React.FC<TmdEditorProps> = ({ tmd: initialTmd, refTmd, l
   };
 
   const handleFileNameSave = async () => {
-    if (!file || !app) return;
+    if (!file || !renameFile || renaming) return;
     const newName = fileNameInput.trim();
     if (!newName) {
       setFileNameError("Имя файла не может быть пустым");
@@ -520,13 +563,21 @@ export const TmdEditor: React.FC<TmdEditorProps> = ({ tmd: initialTmd, refTmd, l
       setFileNameError("Не удалось определить папку файла");
       return;
     }
-    const newPath = file.parent.path + "/" + newName + "." + file.extension;
-    if (app.vault.getAbstractFileByPath(newPath)) {
-      setFileNameError("Файл с таким именем уже существует");
+    if (/[/\\]/.test(newName)) {
+      setFileNameError("Имя файла не должно содержать разделители пути");
       return;
     }
-    await app.vault.rename(file, newPath);
-    setShowFileNameDialog(false);
+    const folder = file.parent.path === "/" ? "" : file.parent.path + "/";
+    const newPath = folder + newName + "." + file.extension;
+    setRenaming(true);
+    try {
+      await renameFile(newPath);
+      setShowFileNameDialog(false);
+    } catch (error) {
+      setFileNameError(String(error));
+    } finally {
+      setRenaming(false);
+    }
   };
 
   const handleFileNameCancel = () => {
@@ -558,9 +609,8 @@ export const TmdEditor: React.FC<TmdEditorProps> = ({ tmd: initialTmd, refTmd, l
   // Загрузка случайной цитаты из vault
   const loadQuote = React.useCallback(() => {
     if (!app || !showQuotes) return;
-    const abstractFile = app.vault.getAbstractFileByPath(QUOTES_FILE_PATH);
-    if (!(abstractFile instanceof TFile)) {
-      console.log("[TMD] TmdEditor: файл цитат не найден", QUOTES_FILE_PATH);
+    const abstractFile = findQuotes(app, file);
+    if (!abstractFile) {
       setQuoteError(true);
       return;
     }
@@ -577,7 +627,7 @@ export const TmdEditor: React.FC<TmdEditorProps> = ({ tmd: initialTmd, refTmd, l
       console.error("[TMD] TmdEditor: ошибка чтения файла цитат", err);
       setQuoteError(true);
     });
-  }, [app, showQuotes]);
+  }, [app, file, showQuotes]);
 
   React.useEffect(() => {
     loadQuote();
@@ -594,6 +644,7 @@ export const TmdEditor: React.FC<TmdEditorProps> = ({ tmd: initialTmd, refTmd, l
       setDirty(true);
       const exercises = [...prev.exercises];
       const table = [...exercises[exerciseIdx].table];
+      if (!table.length) table.push(["Вес", "Повторы"]);
       const emptyRow = new Array(table[0]?.length || 2).fill("");
       table.push(emptyRow);
       exercises[exerciseIdx] = { ...exercises[exerciseIdx], table };
@@ -605,6 +656,7 @@ export const TmdEditor: React.FC<TmdEditorProps> = ({ tmd: initialTmd, refTmd, l
   // Открыть диалог для добавления упражнения
   const handleShowAddExercise = (afterIdx: number) => {
     setAddAfterIdx(afterIdx);
+    refreshCatalog();
     setShowDialog(true);
     setNewExerciseName("");
     console.log(`[TMD] TmdEditor: Открыт диалог добавления упражнения после #${afterIdx}`);
@@ -731,6 +783,7 @@ export const TmdEditor: React.FC<TmdEditorProps> = ({ tmd: initialTmd, refTmd, l
   const handleEditExercise = (idx: number, currentName: string) => {
     setEditIdx(idx);
     setEditName(currentName);
+    refreshCatalog();
     setShowEditDialog(true);
   };
 
@@ -788,6 +841,12 @@ export const TmdEditor: React.FC<TmdEditorProps> = ({ tmd: initialTmd, refTmd, l
 
   return (
     <div style={editorStyles.page}>
+      <style>{`
+        .tmd-set-actions { width: 146px; }
+        @container (max-width: 360px) {
+          .tmd-set-actions { width: 70px; }
+        }
+      `}</style>
       {file && (
         <div style={editorStyles.topPanel}>
           <div style={editorStyles.fileInfo}>
@@ -796,6 +855,7 @@ export const TmdEditor: React.FC<TmdEditorProps> = ({ tmd: initialTmd, refTmd, l
           </div>
           <EditorButton
             title="Переименовать файл"
+            disabled={!renameFile}
             variant="secondary"
             onClick={handleShowFileNameDialog}
           >
@@ -825,6 +885,7 @@ export const TmdEditor: React.FC<TmdEditorProps> = ({ tmd: initialTmd, refTmd, l
           <h2 style={editorStyles.workoutTitle}>{tmd.title}</h2>
         </div>
       )}
+      {tmd.preamble && <div style={{ ...editorStyles.note, whiteSpace: "pre-wrap" }}>{tmd.preamble}</div>}
       {tmd.exercises.length === 0 && (
         <EditorButton onClick={() => handleShowAddExercise(-1)} variant="dashed" style={{ width: "100%" }}>
           + Упражнение
@@ -893,6 +954,9 @@ export const TmdEditor: React.FC<TmdEditorProps> = ({ tmd: initialTmd, refTmd, l
                           {rIdx === 0 ? "#" : rIdx}
                         </td>
                         {row.map((cell, cIdx) => {
+                          const weightHint = ex.table[0]?.[cIdx]?.trim().toLowerCase() === "вес"
+                            ? hints.get(exerciseKey(ex.name))
+                            : undefined;
                           const isRepsCol = ex.table[0]?.[cIdx] === "Повторы";
                           const colCellStyle = isRepsCol
                             ? { ...cellStyle, width: 70 }
@@ -908,8 +972,11 @@ export const TmdEditor: React.FC<TmdEditorProps> = ({ tmd: initialTmd, refTmd, l
                                 <input
                                   type="text"
                                   value={cell}
+                                  placeholder={weightHint}
                                   onChange={e => handleCellChange(idx, rIdx, cIdx, e.target.value)}
-                                  style={editorStyles.tableInput}
+                                  style={weightHint
+                                    ? { ...editorStyles.tableInput, minWidth: `calc(${weightHint.length}ch + 18px)`, paddingInline: 7 }
+                                    : editorStyles.tableInput}
                                 />
                               )}
                             </td>
@@ -917,7 +984,7 @@ export const TmdEditor: React.FC<TmdEditorProps> = ({ tmd: initialTmd, refTmd, l
                         })}
                         {rIdx !== 0 && (
                           <td style={actionsCellStyle}>
-                            <div style={editorStyles.rowActions}>
+                            <div className="tmd-set-actions" style={editorStyles.rowActions}>
                               <EditorButton
                                 compact
                                 disabled={rIdx <= 1}
@@ -992,7 +1059,8 @@ export const TmdEditor: React.FC<TmdEditorProps> = ({ tmd: initialTmd, refTmd, l
           )}
         >
           <ExerciseNameField
-            loadExercises={loadExercises}
+            items={catalog}
+            failed={catalogFailed}
             value={newExerciseName}
             onChange={setNewExerciseName}
             onCancel={() => setShowDialog(false)}
@@ -1030,7 +1098,8 @@ export const TmdEditor: React.FC<TmdEditorProps> = ({ tmd: initialTmd, refTmd, l
           )}
         >
           <ExerciseNameField
-            loadExercises={loadExercises}
+            items={catalog}
+            failed={catalogFailed}
             value={editName}
             onChange={setEditName}
             onCancel={cancelEditExercise}
@@ -1065,9 +1134,9 @@ export const TmdEditor: React.FC<TmdEditorProps> = ({ tmd: initialTmd, refTmd, l
           title="Переименовать файл"
           actions={(
             <>
-              <EditorButton onClick={handleFileNameCancel}>Отмена</EditorButton>
+              <EditorButton disabled={renaming} onClick={handleFileNameCancel}>Отмена</EditorButton>
               <EditorButton
-                disabled={!fileNameInput.trim()}
+                disabled={renaming || !fileNameInput.trim()}
                 onClick={handleFileNameSave}
                 variant="primary"
               >
@@ -1078,6 +1147,7 @@ export const TmdEditor: React.FC<TmdEditorProps> = ({ tmd: initialTmd, refTmd, l
         >
           <input
             type="text"
+            disabled={renaming}
             value={fileNameInput}
             onChange={e => { setFileNameInput(e.target.value); setFileNameError(""); }}
             style={editorStyles.modalInput}
