@@ -1,111 +1,102 @@
-// import { TmdExercise, TmdFile } from "./TmdParser";
-
 export interface TmdExercise {
   name: string;
   note?: string;
-  table: string[][]; // каждая строка — массив ячеек
+  table: string[][];
 }
 
 export interface TmdFile {
   title?: string;
+  preamble?: string;
   exercises: TmdExercise[];
 }
 
-function parseTable(lines: string[]): string[][] {
-  if (lines.length === 0) return [];
-  const result: string[][] = [];
-  for (let i = 0; i < lines.length; i++) {
-    const row = lines[i].replace(/^\|/, "").replace(/\|$/, "").split("|").map(cell => cell.trim());
-    // Пропускаем строки, где все ячейки состоят только из дефисов или пустые
-    if (row.every(cell => /^-+$/.test(cell) || cell === "")) continue;
-    result.push(row);
+function parseCells(line: string): string[] {
+  const cells: string[] = [];
+  let cell = "";
+  for (let i = 1; i < line.length; i++) {
+    const char = line[i];
+    if (char === "\\" && (line[i + 1] === "|" || line[i + 1] === "\\")) {
+      cell += line[++i];
+    } else if (char === "|") {
+      cells.push(cell.trim());
+      cell = "";
+    } else {
+      cell += char;
+    }
   }
-  console.log("[TMD] TmdParser: parseTable", result);
-  return result;
+  if (cell || !cells.length) cells.push(cell.trim());
+  return cells;
+}
+
+function parseExercise(name: string, lines: string[]): TmdExercise {
+  const notes: string[] = [];
+  const table: string[][] = [];
+  let hasHeader = false;
+  for (const raw of lines) {
+    const line = raw.trim();
+    if (!line) continue;
+    if (line.startsWith("|")) {
+      const cells = parseCells(line);
+      // A completely blank row is an editable set, not a Markdown separator.
+      if (table.length === 1 && cells.every(cell => /^:?-+:?$/.test(cell))) {
+        hasHeader = true;
+        continue;
+      }
+      if (!table.length) hasHeader = cells.some(cell => /^(вес|повторы?)$/i.test(cell));
+      table.push(cells);
+      continue;
+    }
+    // Older notes used one line per set: "50х8", "30 разминка" or just "25".
+    const set = line.match(/^(\d+(?:[.,]\d+)?)(?:\s*[xх×]\s*(\d+))?(?:\s+(.+))?$/i);
+    if (set && (set[2] || !set[3] || /^(разминка|на левую и правую)$/i.test(set[3]))) {
+      table.push([set[1], set[2] ?? ""]);
+      if (set[3]) notes.push(line);
+    } else {
+      notes.push(raw.replace(/^\s*> ?/, ""));
+    }
+  }
+
+  if (!hasHeader) table.unshift(["Вес", "Повторы"]);
+  const width = table.reduce((max, row) => Math.max(max, row.length), 0);
+  for (const row of table) while (row.length < width) row.push("");
+  return { name, note: notes.length ? notes.join("\n") : undefined, table };
 }
 
 export function parseTmd(content: string): TmdFile {
-  console.log("[TMD] TmdParser: parseTmd входные данные", content);
-  const lines = content.split(/\r?\n/);
-  let i = 0;
-  let title: string | undefined = undefined;
+  const lines = content.replace(/^\uFEFF/, "").split(/\r?\n/);
+  const title = lines[0]?.trim().match(/^\[\[(.*)\]\]$/)?.[1]?.trim();
   const exercises: TmdExercise[] = [];
+  let preamble: string | undefined;
+  let name = "";
+  let body: string[] = [];
 
-  // Заголовок тренировки
-  if (lines[i] && lines[i].startsWith("[[") && lines[i].endsWith("]]")) {
-    title = lines[i].slice(2, -2).trim();
-    i++;
+  function flush() {
+    if (name) exercises.push(parseExercise(name, body));
+    else if (body.some(line => line.trim())) preamble = body.join("\n").trim();
+    body = [];
   }
 
-  // Пропустить пустые строки
-  while (lines[i] && lines[i].trim() === "") i++;
-
-  while (i < lines.length) {
-    // Пропустить строки до следующего заголовка упражнения
-    while (i < lines.length && !lines[i].startsWith("### ")) i++;
-
-    if (i >= lines.length) break;
-
-    const name = lines[i].slice(4).trim();
-    i++;
-
-    // Примечание — строки-цитаты (> ...) сразу после заголовка
-    const noteLines: string[] = [];
-    while (i < lines.length && lines[i].startsWith(">")) {
-      const raw = lines[i];
-      noteLines.push(raw.startsWith("> ") ? raw.slice(2) : raw.slice(1));
+  for (let i = title === undefined ? 0 : 1; i < lines.length; i++) {
+    const heading = lines[i].match(/^###(?:\s+(.*))?$/);
+    if (heading) {
+      flush();
+      name = heading[1]?.trim() ?? "";
+    } else if (/^#\s+УТРОМ\s*$/i.test(lines[i]) && /^кардио$/i.test(lines[i + 1]?.trim())) {
+      flush();
+      name = "Кардио";
+      body.push("УТРОМ");
       i++;
+    } else {
+      body.push(lines[i]);
     }
-    const note = noteLines.length > 0 ? noteLines.join("\n") : undefined;
-
-    // Пропустить пустые строки перед таблицей
-    while (lines[i] && lines[i].trim() === "") i++;
-
-    // Сбор таблицы
-    const tableLines: string[] = [];
-    while (i < lines.length) {
-      if (lines[i].trim() === "") {
-        i++;
-        continue;
-      }
-      if (lines[i].trim().startsWith("|")) {
-        tableLines.push(lines[i]);
-        i++;
-        continue;
-      }
-      break;
-    }
-    const table = parseTable(tableLines);
-
-    exercises.push({ name, note, table });
-    console.log(`[TMD] TmdParser: упражнение '${name}'`, { note, table });
   }
-
-  const result = { title, exercises };
-  console.log("[TMD] TmdParser: результат парсинга", result);
-  return result;
+  flush();
+  return { title, preamble, exercises };
 }
 
+// Exercises live only in the companion JSON. Keep a general note in the
+// header only if there are no rows to carry it (e.g. after deleting the last exercise).
 export function serializeTmd(tmd: TmdFile): string {
-  console.log("[TMD] TmdParser: serializeTmd", tmd);
-  const lines: string[] = [];
-  if (tmd.title) {
-    lines.push(`[[${tmd.title}]]`);
-    lines.push("");
-  }
-  tmd.exercises.forEach(ex => {
-    lines.push(`### ${ex.name}`);
-    if (ex.note) {
-      ex.note.split("\n").forEach(line => lines.push(`> ${line}`));
-    }
-    lines.push("");
-    lines.push("");
-    ex.table.forEach(row => {
-      lines.push(`| ${row.join(" | ")} |`);
-    });
-    lines.push("");
-  });
-  const result = lines.join("\n").replace(/\n+$/g, "\n");
-  console.log("[TMD] TmdParser: результат сериализации", result);
-  return result;
-} 
+  const title = tmd.title ? `[[${tmd.title}]]\n` : "";
+  return !tmd.exercises.length && tmd.preamble ? title + tmd.preamble + "\n" : title;
+}

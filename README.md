@@ -11,12 +11,47 @@
   - Autosave
   - Parsing and serializing the .tmd format
 - Context menu:
-  - Create a new tmd file from template (default name is the current date)
-  - Duplicate a .md file as .tmd in one click
+  - Create an empty workout with the current date as its default name
+  - Duplicate a .md or .tmd file as an independent workout
 - Delete and edit exercises with confirmation dialogs
 - Rename the file directly from the editor, with emoji support and quick date insertion
 
 ---
+
+## Workout files
+
+The editor opens `day.tmd` and reads its exercises from `day.json` in the
+same folder. The .tmd file is normally empty or contains only the optional
+`[[title]]`. Tables are rendered from JSON and exercise edits only update
+the JSON. A shared introductory note is stored as `workout_note` on the first
+row. When no exercises remain, the header preserves this note until a new
+row is added. Do not edit a workout using a legacy version of the plugin.
+
+```json
+[
+  {
+    "position": 1,
+    "name_id": 16,
+    "sets": [
+      { "position": 1, "weight": 70, "reps": 10 },
+      { "position": 2, "weight": null, "reps": null }
+    ]
+  }
+]
+```
+
+Positions start at 1. Exercises may include a string `note`. Blank cells
+are null. Text values such as band colors are preserved. If JSON is missing,
+opening a legacy .tmd imports its exercise tables, verifies the JSON and
+removes the imported tables. A numbered copy with identical header can
+inherit the source JSON. If the companion is missing for a header-only file,
+wait for sync or restore the JSON from backup. Invalid JSON or unresolved
+IDs stop loading instead of overwriting either file.
+
+Use the plugin's duplicate command and the editor's rename button to keep
+both files together. For older .md notes, use **Duplicate as tmd**. A .md
+file itself still opens in the standard Obsidian editor. Back up the entire
+workout folder, including its catalog, when moving to another vault.
 
 ## Exercise catalog
 
@@ -25,7 +60,7 @@ current folder and its parents up to the vault root each time you add or rename
 an exercise. The closest catalog wins.
 
 ```json
-[{"name": "Жим лёжа", "category_id": 1}]
+[{"id": 16, "name": "Жим лёжа", "category_id": 1, "1RM": 120}]
 ```
 
 Optionally add `Данные/Категории.json` beside it for muscle group labels and search.
@@ -35,8 +70,24 @@ Optionally add `Данные/Категории.json` beside it for muscle group
 ```
 
 Type part of a name or group, then click a suggestion or use the arrow keys
-and Enter. Confirm to copy just the name into the workout. Manual entry still
-works without a catalog. Neither JSON file is modified.
+and Enter. The workout references the selected exercise by its stable `id`.
+Keep IDs unchanged when renaming or reordering catalog entries. Optional
+`aliases` are alternative names used during import. Missing IDs are assigned
+automatically. New names are added with null category and 1RM. If no catalog
+exists, it is created under `Данные` next to the workout. The categories
+file is read-only.
+
+### Weight hints
+
+Set an optional positive numeric `1RM` in kilograms. A standalone Cyrillic
+`л` in the filename (e.g. `05.12.26➡️л.tmd`) shows 55–65% of that weight in
+empty `Вес` fields. A `т` shows 75–85%. For 120 kg the hints are 66–78 kg
+and 90–102 kg. Neither hint is saved. Files with both markers or neither
+marker show no hint. Names match regardless of case, extra spaces or е/ё.
+
+## Checks
+
+Run `npx tsc --noEmit` and `node --test tests/workoutStore.cjs` after installing dependencies.
 
 ## CI build
 

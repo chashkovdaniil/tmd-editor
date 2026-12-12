@@ -4,30 +4,19 @@ import type { CatalogExercise } from "../exerciseCatalog";
 interface Props {
   value: string;
   onChange: (name: string) => void;
-  loadExercises?: () => Promise<CatalogExercise[]>;
+  items: CatalogExercise[];
+  failed: boolean;
   onCancel: () => void;
   onConfirm: () => void;
 }
 
 const normalize = (text: string) => text.toLowerCase().replace(/ё/g, "е").trim();
 
-export function ExerciseNameField({ value, onChange, loadExercises, onCancel, onConfirm }: Props) {
-  const [items, setItems] = React.useState<CatalogExercise[]>([]);
-  const [failed, setFailed] = React.useState(false);
+export function ExerciseNameField({ value, onChange, items, failed, onCancel, onConfirm }: Props) {
   const [filtering, setFiltering] = React.useState(false);
   const [active, setActive] = React.useState(-1);
   const listId = React.useId();
   const list = React.useRef<HTMLDivElement>(null);
-
-  React.useEffect(() => {
-    if (!loadExercises) return;
-    let cancelled = false;
-    loadExercises().then(
-      rows => { if (!cancelled) setItems(rows); },
-      () => { if (!cancelled) setFailed(true); }
-    );
-    return () => { cancelled = true; };
-  }, [loadExercises]);
 
   // Show the full catalog before typing, even when replacing a misspelled name.
   const words = filtering ? normalize(value).split(/\s+/) : [];

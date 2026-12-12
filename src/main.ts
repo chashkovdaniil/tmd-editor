@@ -1,6 +1,5 @@
-import { Plugin, WorkspaceLeaf, TFolder, TFile, App, PluginSettingTab, Setting } from "obsidian";
-import * as React from "react";
-import * as ReactDOM from "react-dom";
+import { App, Notice, Plugin, PluginSettingTab, Setting, TFile, TFolder } from "obsidian";
+import { WorkoutStore } from "./workoutStore";
 import { TmdView, TMD_VIEW_TYPE } from "./TmdView";
 
 interface TmdSettings {
@@ -21,91 +20,35 @@ export default class TmdPlugin extends Plugin {
   settings: TmdSettings = DEFAULT_SETTINGS;
 
   async onload() {
-    console.log("[TMD] Плагин загружен");
-    
     await this.loadSettings();
-    
     this.addSettingTab(new TmdSettingTab(this.app, this));
-    
-    this.registerView(
-      TMD_VIEW_TYPE,
-      (leaf: WorkspaceLeaf) => {
-        console.log(`[TMD] Создаётся кастомный view для leaf`, leaf);
-        return new TmdView(leaf, this);
-      }
-    );
-    console.log(`[TMD] Регистрирую расширение .tmd для view: ${TMD_VIEW_TYPE}`);
+
+    const store = new WorkoutStore(this.app.vault);
+    this.registerView(TMD_VIEW_TYPE, leaf => new TmdView(leaf, this, store));
     this.registerExtensions(["tmd"], TMD_VIEW_TYPE);
 
-    // Добавляем пункт в контекстное меню файлового дерева
-    this.registerEvent(
-      this.app.workspace.on(
-        'file-menu',
-        async (menu, file, source) => {
-          // Добавляем пункт создания tmd-файла
-          menu.addItem((item) => {
-            item.setTitle('Create tmd file')
-              .setIcon('plus-square')
-              .onClick(async () => {
-                const folder = file instanceof TFolder ? file : file.parent;
-                if (!folder) {
-                  // @ts-ignore
-                  new this.app.Notice('Could not determine folder for file creation');
-                  return;
-                }
-                const now = new Date();
-                const pad = (n: number) => n.toString().padStart(2, '0');
-                const dateStr = `${pad(now.getDate())}.${pad(now.getMonth() + 1)}.${now.getFullYear().toString().slice(-2)}`;
-                let baseName = dateStr;
-                let ext = '.tmd';
-                let name = baseName + ext;
-                let i = 1;
-                // Проверяем, что имя уникально
-                while (this.app.vault.getAbstractFileByPath(folder.path + '/' + name)) {
-                  name = `${baseName} ${i}${ext}`;
-                  i++;
-                }
-                const filePath = folder.path + '/' + name;
-                const template = '### Новое упражнение\n| Вес | Повторы |\n| --- | ------- |\n|     |         |\n';
-                const newFile = await this.app.vault.create(filePath, template);
-                const leaf = this.app.workspace.getLeaf(true);
-                // @ts-ignore
-                await leaf.openFile(newFile, { active: true });
-              });
-          });
+    this.registerEvent(this.app.workspace.on("file-menu", (menu, file) => {
+      const folder = file instanceof TFolder ? file : file.parent;
+      if (folder) {
+        menu.addItem(item => item.setTitle("Create tmd file")
+          .setIcon("plus-square")
+          .onClick(() => this.openNewWorkout(() => store.create(folder))));
+      }
+      if (file instanceof TFile && ["md", "tmd"].includes(file.extension.toLowerCase())) {
+        menu.addItem(item => item.setTitle(file.extension === "md" ? "Duplicate as tmd" : "Дублировать тренировку")
+          .setIcon("copy")
+          .onClick(() => this.openNewWorkout(() => store.duplicate(file))));
+      }
+    }));
+  }
 
-          // Добавляем пункт дублирования md -> tmd
-          if (file instanceof TFile && file.extension === 'md') {
-            menu.addItem((item) => {
-              item.setTitle('Duplicate as tmd')
-                .setIcon('copy')
-                .onClick(async () => {
-                  const folder = file.parent;
-                  if (!folder) {
-                    // @ts-ignore
-                    new this.app.Notice('Could not determine folder for duplication');
-                    return;
-                  }
-                  const baseName = file.name.replace(/\.md$/, '');
-                  let ext = '.tmd';
-                  let name = baseName + '(d)' + ext;
-                  let i = 1;
-                  while (this.app.vault.getAbstractFileByPath(folder.path + '/' + name)) {
-                    name = `${baseName} ${i}${ext}`;
-                    i++;
-                  }
-                  const filePath = folder.path + '/' + name;
-                  const content = await this.app.vault.read(file);
-                  const newFile = await this.app.vault.create(filePath, content);
-                  const leaf = this.app.workspace.getLeaf(true);
-                  // @ts-ignore
-                  await leaf.openFile(newFile, { active: true });
-                });
-            });
-          }
-        }
-      )
-    );
+  private async openNewWorkout(create: () => Promise<TFile>) {
+    try {
+      const newFile = await create();
+      await this.app.workspace.getLeaf(true).openFile(newFile, { active: true });
+    } catch (error) {
+      new Notice("Ошибка создания или открытия тренировки. " + String(error));
+    }
   }
 
   onunload() {
@@ -148,7 +91,7 @@ class TmdSettingTab extends PluginSettingTab {
 
     new Setting(containerEl)
       .setName("Показ цитат")
-      .setDesc("Показывать случайную цитату из файла 'Работа над собой 🥃/Цитаты.md' в начале редактора")
+      .setDesc("Показывать случайную цитату из файла «Цитаты.md»")
       .addToggle(toggle => toggle
         .setValue(this.plugin.settings.showQuotes)
         .onChange(async (value) => {
@@ -176,4 +119,4 @@ class TmdSettingTab extends PluginSettingTab {
           await this.plugin.saveSettings();
         }));
   }
-} 
+}
