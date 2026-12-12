@@ -2,8 +2,11 @@ import * as React from "react";
 import { TmdFile, TmdExercise } from "../TmdParser";
 import { App, IconName, setIcon, TFile } from "obsidian";
 import { TimerWidget } from "./TimerWidget";
+import { ExerciseNameField } from "./ExerciseNameField";
+import type { CatalogExercise } from "../exerciseCatalog";
 
 interface TmdEditorProps {
+  loadExercises?: () => Promise<CatalogExercise[]>;
   tmd: TmdFile;
   refTmd?: (tmd: TmdFile) => void;
   file?: TFile | null;
@@ -203,6 +206,9 @@ const editorStyles: Record<string, React.CSSProperties> = {
   modal: {
     width: "100%",
     maxWidth: 420,
+    maxHeight: "100%",
+    overflowY: "auto",
+    boxSizing: "border-box",
     padding: 22,
     border: "1px solid var(--background-modifier-border)",
     borderRadius: 16,
@@ -462,7 +468,7 @@ function pickRandom<T>(arr: T[]): T | undefined {
   return arr[Math.floor(Math.random() * arr.length)];
 }
 
-export const TmdEditor: React.FC<TmdEditorProps> = ({ tmd: initialTmd, refTmd, file, app, showQuotes = true, showTimer = true, showGreeting = true }) => {
+export const TmdEditor: React.FC<TmdEditorProps> = ({ tmd: initialTmd, refTmd, loadExercises, file, app, showQuotes = true, showTimer = true, showGreeting = true }) => {
   const [tmd, setTmd] = React.useState<TmdFile>(initialTmd);
   const [dirty, setDirty] = React.useState(false);
   const [quote, setQuote] = React.useState<string | null>(null);
@@ -543,6 +549,8 @@ export const TmdEditor: React.FC<TmdEditorProps> = ({ tmd: initialTmd, refTmd, f
 
   // Сброс состояния при изменении initialTmd (например, при открытии нового файла)
   React.useEffect(() => {
+    setShowDialog(false);
+    setShowEditDialog(false);
     setTmd(initialTmd);
     setDirty(false);
   }, [initialTmd]);
@@ -817,6 +825,11 @@ export const TmdEditor: React.FC<TmdEditorProps> = ({ tmd: initialTmd, refTmd, f
           <h2 style={editorStyles.workoutTitle}>{tmd.title}</h2>
         </div>
       )}
+      {tmd.exercises.length === 0 && (
+        <EditorButton onClick={() => handleShowAddExercise(-1)} variant="dashed" style={{ width: "100%" }}>
+          + Упражнение
+        </EditorButton>
+      )}
       {tmd.exercises.map((ex, idx) => (
         <React.Fragment key={idx}>
           <section style={editorStyles.exerciseCard}>
@@ -978,13 +991,12 @@ export const TmdEditor: React.FC<TmdEditorProps> = ({ tmd: initialTmd, refTmd, f
             </>
           )}
         >
-          <input
-            type="text"
+          <ExerciseNameField
+            loadExercises={loadExercises}
             value={newExerciseName}
-            onChange={e => setNewExerciseName(e.target.value)}
-            style={editorStyles.modalInput}
-            placeholder="Название упражнения"
-            autoFocus
+            onChange={setNewExerciseName}
+            onCancel={() => setShowDialog(false)}
+            onConfirm={handleAddExercise}
           />
         </EditorModal>
       )}
@@ -1017,13 +1029,12 @@ export const TmdEditor: React.FC<TmdEditorProps> = ({ tmd: initialTmd, refTmd, f
             </>
           )}
         >
-          <input
-            type="text"
+          <ExerciseNameField
+            loadExercises={loadExercises}
             value={editName}
-            onChange={e => setEditName(e.target.value)}
-            style={editorStyles.modalInput}
-            placeholder="Название упражнения"
-            autoFocus
+            onChange={setEditName}
+            onCancel={cancelEditExercise}
+            onConfirm={confirmEditExercise}
           />
         </EditorModal>
       )}

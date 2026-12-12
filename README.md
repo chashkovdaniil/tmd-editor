@@ -18,6 +18,26 @@
 
 ---
 
+## Exercise catalog
+
+Place `Данные/Упражнения.json` in your workout folder. The editor checks the
+current folder and its parents up to the vault root each time you add or rename
+an exercise. The closest catalog wins.
+
+```json
+[{"name": "Жим лёжа", "category_id": 1}]
+```
+
+Optionally add `Данные/Категории.json` beside it for muscle group labels and search.
+
+```json
+[{"id": 1, "name": "Грудь"}]
+```
+
+Type part of a name or group, then click a suggestion or use the arrow keys
+and Enter. Confirm to copy just the name into the workout. Manual entry still
+works without a catalog. Neither JSON file is modified.
+
 ## CI build
 
 Use the project CI entrypoint to install dependencies from `package-lock.json`
