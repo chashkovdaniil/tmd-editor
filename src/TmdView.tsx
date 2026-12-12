@@ -2,6 +2,7 @@ import { ItemView, WorkspaceLeaf, TFile, Notice, FileView } from "obsidian";
 import * as React from "react";
 import * as ReactDOM from "react-dom";
 import { TmdEditor } from "./components/TmdEditor";
+import { loadExerciseCatalog } from "./exerciseCatalog";
 import { parseTmd, serializeTmd, TmdFile } from "./TmdParser";
 
 export const TMD_VIEW_TYPE = "tmd-view";
@@ -70,6 +71,9 @@ export class TmdView extends FileView {
         refTmd={refTmd}
         file={this.file}
         app={this.app}
+        loadExercises={async () => this.file
+          ? loadExerciseCatalog(this.app.vault.adapter, this.file.path)
+          : []}
         showQuotes={this.plugin.settings.showQuotes}
         showTimer={this.plugin.settings.showTimer}
         showGreeting={this.plugin.settings.showGreeting}
