@@ -30,11 +30,15 @@
 }
 .tmd-shadcn [data-slot="card"],
 .tmd-shadcn [data-slot="badge"],
+.tmd-shadcn [data-slot="input"],
+.tmd-shadcn [data-slot="select-trigger"],
+.tmd-shadcn [data-slot="select-content"],
 .tmd-shadcn [data-slot="button"] {
   box-sizing: border-box;
   border-style: solid;
   border-color: var(--tmd-border);
 }
+.tmd-shadcn [data-slot="select-trigger"] { box-shadow: none; }
 .tmd-shadcn [data-slot="button"] {
   cursor: pointer;
   border-width: 0;

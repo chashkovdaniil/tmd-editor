@@ -19,6 +19,8 @@ module.exports = {
         background: "var(--tmd-background)",
         foreground: "var(--tmd-foreground)",
         card: "var(--tmd-card)",
+        popover: "var(--tmd-card)",
+        "popover-foreground": "var(--tmd-foreground)",
         "card-foreground": "var(--tmd-foreground)",
         primary: "var(--tmd-primary)",
         "primary-foreground": "var(--tmd-primary-foreground)",

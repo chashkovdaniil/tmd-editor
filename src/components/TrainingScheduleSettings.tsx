@@ -5,11 +5,13 @@ import {
   upcomingTraining, validTrainingSchedule, type TrainingSchedule, type TrainingStep,
 } from "../trainingSchedule";
 import { Button } from "./shadcn/button";
+import { Input } from "./shadcn/input";
+import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "./shadcn/select";
 import { Card, CardContent, CardHeader } from "./shadcn/card";
 import { Collapsible, CollapsibleContent, CollapsibleTrigger } from "./shadcn/collapsible";
 
 const WEEK = [[1,"Пн"],[2,"Вт"],[3,"Ср"],[4,"Чт"],[5,"Пт"],[6,"Сб"],[0,"Вс"]] as const;
-const field = "tmd-min-h-9 tmd-min-w-0 tmd-w-full tmd-rounded-md tmd-border tmd-border-solid tmd-border-input tmd-bg-background tmd-px-2 tmd-py-1.5 tmd-text-base tmd-text-foreground";
+const field = "tmd-min-w-0 tmd-bg-background tmd-px-2 tmd-text-base tmd-text-foreground";
 const muted = "tmd-text-xs tmd-text-muted-foreground";
 
 function formatDate(iso: string) {
@@ -27,6 +29,18 @@ export function TrainingScheduleSettings({ schedule, onSave, children }: React.P
   const [saving, setSaving] = React.useState(false);
   const [error, setError] = React.useState("");
   const id = React.useId();
+  const header = React.useRef<HTMLElement>(null);
+  const [portal, setPortal] = React.useState<HTMLDivElement | null>(null);
+  React.useEffect(() => {
+    const doc = header.current?.ownerDocument;
+    if (!doc) return;
+    // Use this Obsidian window and the same isolated theme as main.tmd.
+    const host = doc.createElement("div");
+    host.className = "tmd-shadcn";
+    doc.body.appendChild(host);
+    setPortal(host);
+    return () => host.remove();
+  }, []);
   const validationError = !draft.startDate ? "Укажи дату начала цикла." :
     draft.mode === "weekdays" && !draft.weekdays.length ? "Выбери хотя бы один день недели." :
     validTrainingSchedule(draft) ? "" : "Проверь дату начала и интервал от 1 до 365 дней.";
@@ -81,7 +95,7 @@ export function TrainingScheduleSettings({ schedule, onSave, children }: React.P
 
   return (
     <Collapsible open={open} onOpenChange={changeOpen}>
-      <header className="tmd-mb-2 tmd-flex tmd-flex-wrap tmd-items-center tmd-justify-between tmd-gap-3">
+      <header ref={header} className="tmd-mb-2 tmd-flex tmd-flex-wrap tmd-items-center tmd-justify-between tmd-gap-3">
         <h2 className="tmd-m-0 tmd-text-[22px] tmd-font-bold tmd-leading-tight">Тренировки</h2>
         <div className="tmd-flex tmd-items-center tmd-gap-2">
           {children}
@@ -114,15 +128,17 @@ export function TrainingScheduleSettings({ schedule, onSave, children }: React.P
                 {draft.mode === "interval" ? (
                   <div className="tmd-mt-3">
                     <label className="tmd-block tmd-text-sm tmd-font-medium" htmlFor={id + "-interval"}>Интервал между тренировками (дни)</label>
-                    <input id={id + "-interval"} type="number" min={1} max={365} step={1} inputMode="numeric"
-                      className={field + " tmd-mt-1 tmd-max-w-24"} value={intervalInput}
-                      onChange={event => {
-                        setIntervalInput(event.target.value);
-                        const number = Number(event.target.value);
-                        setDraft(old => ({ ...old, intervalDays: number }));
-                      }} />
-                    {Number.isInteger(draft.intervalDays) && draft.intervalDays > 0 && draft.intervalDays <= 365 &&
-                      <span className={muted + " tmd-ml-2"}>Дней отдыха: {draft.intervalDays - 1}</span>}
+                    <div className="tmd-mt-1 tmd-flex tmd-flex-wrap tmd-items-center tmd-gap-2">
+                      <Input id={id + "-interval"} type="number" min={1} max={365} step={1} inputMode="numeric"
+                        className={field + " tmd-max-w-24"} value={intervalInput}
+                        onChange={event => {
+                          setIntervalInput(event.target.value);
+                          const number = Number(event.target.value);
+                          setDraft(old => ({ ...old, intervalDays: number }));
+                        }} />
+                      {Number.isInteger(draft.intervalDays) && draft.intervalDays > 0 && draft.intervalDays <= 365 &&
+                        <span className={muted}>Дней отдыха: {draft.intervalDays - 1}</span>}
+                    </div>
                   </div>
                 ) : (
                   <div className="tmd-mt-3 tmd-flex tmd-flex-wrap tmd-gap-1.5" role="group" aria-label="Дни тренировок">
@@ -137,7 +153,7 @@ export function TrainingScheduleSettings({ schedule, onSave, children }: React.P
                 )}
 
                 <label className="tmd-mt-3 tmd-block tmd-text-sm tmd-font-medium" htmlFor={id + "-start"}>Дата начала цикла</label>
-                <input id={id + "-start"} className={field + " tmd-mt-1 tmd-max-w-48"} type="date" value={draft.startDate}
+                <Input id={id + "-start"} className={field + " tmd-mt-1 tmd-max-w-48"} type="date" value={draft.startDate}
                   onChange={event => setDraft(old => ({ ...old, startDate: event.target.value }))} />
                 <p className={muted + " tmd-mb-0 tmd-mt-1"}>{draft.mode === "interval"
                   ? "В этот день запланирован первый шаг."
@@ -154,14 +170,25 @@ export function TrainingScheduleSettings({ schedule, onSave, children }: React.P
                   {draft.steps.map((step, i) => <li key={i} className="tmd-flex tmd-flex-wrap tmd-items-center tmd-gap-1.5">
                     <span className="tmd-w-4 tmd-text-right tmd-text-xs tmd-tabular-nums tmd-text-muted-foreground">{i + 1}</span>
                     <div className="tmd-grid tmd-min-w-[168px] tmd-flex-1 tmd-grid-cols-2 tmd-gap-1.5">
-                      <select className={field} aria-label={"Группа мышц, шаг " + (i + 1)} value={step.muscle}
-                        onChange={event => editStep(i, { muscle: event.target.value as TrainingStep["muscle"] })}>
-                        {MUSCLES.map(([value, name]) => <option key={value} value={value}>{name}</option>)}
-                      </select>
-                      <select className={field} aria-label={"Нагрузка, шаг " + (i + 1)} value={step.intensity}
-                        onChange={event => editStep(i, { intensity: event.target.value as TrainingStep["intensity"] })}>
-                        <option value="heavy">Тяжёлая</option><option value="light">Лёгкая</option>
-                      </select>
+                      <Select value={step.muscle} disabled={saving}
+                        onValueChange={value => editStep(i, { muscle: value as TrainingStep["muscle"] })}>
+                        <SelectTrigger className={field} aria-label={"Группа мышц, шаг " + (i + 1)}>
+                          <SelectValue />
+                        </SelectTrigger>
+                        <SelectContent portalContainer={portal} sideOffset={4} collisionPadding={8}>
+                          {MUSCLES.map(([value, name]) => <SelectItem key={value} value={value}>{name}</SelectItem>)}
+                        </SelectContent>
+                      </Select>
+                      <Select value={step.intensity} disabled={saving}
+                        onValueChange={value => editStep(i, { intensity: value as TrainingStep["intensity"] })}>
+                        <SelectTrigger className={field} aria-label={"Нагрузка, шаг " + (i + 1)}>
+                          <SelectValue />
+                        </SelectTrigger>
+                        <SelectContent portalContainer={portal} sideOffset={4} collisionPadding={8}>
+                          <SelectItem value="heavy">Тяжёлая</SelectItem>
+                          <SelectItem value="light">Лёгкая</SelectItem>
+                        </SelectContent>
+                      </Select>
                     </div>
                     <div className="tmd-ml-auto tmd-flex tmd-items-center">
                       <Button type="button" size="icon" variant="ghost" className="tmd-h-8 tmd-w-8" disabled={!i}
