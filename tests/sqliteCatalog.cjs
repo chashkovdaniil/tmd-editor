@@ -710,3 +710,52 @@ test("SQLite set save targets the chosen workout, preserves row IDs and other da
     assert.equal(files.get(catalogPath), saved);
   } finally { db.close(); }
 });
+
+test("SQLite workout saves insertion order, occurrence-only rename and notes, and deletes only the chosen exercise", async () => {
+  const SQL = await initSqlJs();
+  const db = new SQL.Database();
+  try {
+    db.run(sqlFile("catalog-v1.sql"));
+    db.run(sqlFile("workouts-v2.sql"));
+    db.run(`
+      INSERT INTO exercises (id,name) VALUES (9,'Тяга'),(10,'Жим'),(11,'Присед');
+      INSERT INTO workouts (id,workout_date,title) VALUES (1,'2026-12-13','A'),(2,'2026-12-13','B');
+      INSERT INTO workout_exercises VALUES (3,1,9,1,NULL),(4,1,10,2,NULL),(5,1,11,3,NULL),(6,2,9,1,NULL);
+      INSERT INTO workout_sets (id,workout_exercise_id,position,weight_kg,reps,extra_json) VALUES
+        (10,3,1,40,9,'{"rpe":7}'),(11,4,1,42.5,8,'{}'),(12,5,1,45,6,'{}'),(20,6,1,50,5,'{}');
+    `);
+    const original = Uint8Array.from(db.export()).buffer;
+    const { plugin, files, folders, fireReady, createView } = loadPlugin(
+      new Map([[catalogPath, original], ["Тренировки/test.json", '["legacy"]']]), ["Тренировки"], await bundleForViews(),
+    );
+    await plugin.onload();
+    await fireReady();
+    const view = createView();
+    await view.onLoadFile({ name: "main.tmd", parent: folders[0], path: mainPath });
+    const { loadWorkout, loadCatalog, onSaveSets } = viewState(view).props;
+    const baseline = await loadWorkout(1);
+    const requested = [
+      { id: 3, name: "Тяга блока", notes: "С паузой" },
+      { id: -1, name: "Жим", notes: null },
+      { id: 4, name: "Жим", notes: null },
+    ];
+    await assert.rejects(onSaveSets(baseline, [{exerciseId: 5, sets: []}], requested), /Тренировка изменилась/);
+    assert.equal(files.get(catalogPath), original, "failed transaction stays in memory");
+    const result = await onSaveSets(baseline, [{
+      exerciseId: -1, sets: [{id: -2, position: 1, weightKg: 20, reps: 12}],
+    }], requested);
+    assert.deepEqual(JSON.parse(JSON.stringify(result.exercises.map(r => [r.position,r.name,r.notes,r.sets[0]?.weightKg]))),
+      [[1,"Тяга блока","С паузой",40],[2,"Жим",null,20],[3,"Жим",null,42.5]]);
+    assert.equal(result.exercises[0].sets[0].id,10);
+    assert.equal(result.exercises[0].sets[0].extraJson,'{"rpe":7}');
+    assert.equal((await loadWorkout(2)).exercises[0].name,"Тяга");
+    assert.deepEqual(Array.from(await loadCatalog(), x => x.name).sort(), ["Жим","Присед","Тяга","Тяга блока"].sort());
+    assert.equal(files.get("Тренировки/test.json"), '["legacy"]');
+    const saved = new SQL.Database(new Uint8Array(files.get(catalogPath)));
+    try {
+      assert.deepEqual(saved.exec("PRAGMA foreign_key_check"), []);
+      assert.equal(saved.exec("SELECT count(*) FROM workout_sets WHERE id=12")[0].values[0][0],0);
+      assert.equal(saved.exec("SELECT count(*) FROM exercises WHERE name='Жим'")[0].values[0][0],1);
+    } finally { saved.close(); }
+  } finally { db.close(); }
+});

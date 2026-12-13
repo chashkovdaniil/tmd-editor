@@ -3,8 +3,9 @@ import initSqlJs from "sql.js/dist/sql-wasm-browser.js";
 import wasmBase64 from "sql.js/dist/sql-wasm-browser.wasm";
 import catalogSchema from "./sql/catalog-v1.sql";
 import workoutSchema from "./sql/workouts-v2.sql";
+import type { CatalogExercise } from "./exerciseCatalog";
 import type { Database } from "sql.js";
-import type { SetChanges } from "./workoutSetDraft";
+import type { ExerciseDraft, SetChanges } from "./workoutSetDraft";
 
 const WORKOUTS_FOLDER = "Тренировки";
 const CATALOG_FILENAME = "workouts.sqlite";
@@ -209,6 +210,76 @@ export async function readWorkoutDetails(vault: SqliteVault, file: TFile, workou
   } finally { db.close(); }
 }
 
+export async function readSqliteExercises(vault: SqliteVault, file: TFile): Promise<CatalogExercise[]> {
+  const db = await openReadOnly(vault, sqliteDashboardPath(file));
+  try {
+    return (db.exec(`
+      SELECT e.name, mg.name FROM main.exercises e
+      LEFT JOIN main.muscle_groups mg ON mg.id=e.muscle_group_id
+      ORDER BY e.name
+    `)[0]?.values ?? []).map(([name, group]) => ({ name: String(name), category: nullableText(group) ?? undefined }));
+  } finally { db.close(); }
+}
+
+function applyExerciseEdits(db: Database, current: WorkoutDetails, requested: ExerciseDraft[]) {
+  const original = new Map(current.exercises.map(exercise => [exercise.id, exercise]));
+  const seen = new Set<number>();
+  for (const exercise of requested) {
+    if (!Number.isSafeInteger(exercise.id) || !exercise.id || seen.has(exercise.id)
+        || (exercise.id > 0 && !original.has(exercise.id))
+        || exercise.name !== exercise.name.trim() || !exercise.name || /[\r\n\0]/.test(exercise.name)
+        || (exercise.notes !== null && typeof exercise.notes !== "string")) {
+      throw new Error("Некорректное упражнение.");
+    }
+    seen.add(exercise.id);
+  }
+
+  const structural = requested.length !== current.exercises.length ||
+    requested.some((exercise, i) => exercise.id !== current.exercises[i]?.id);
+  if (structural) {
+    for (const exercise of current.exercises) {
+      if (!seen.has(exercise.id)) {
+        // With foreign_keys enabled, only the deleted occurrence's sets are cascaded.
+        db.run("DELETE FROM workout_exercises WHERE id=? AND workout_id=?", [exercise.id, current.id]);
+      }
+    }
+    // Move affected surviving rows off the final positions first to avoid UNIQUE collisions.
+    const occupied = new Set(current.exercises.map(exercise => exercise.position));
+    let spare = requested.length + 1;
+    requested.forEach(({ id }, index) => {
+      const exercise = original.get(id);
+      if (!exercise || exercise.position === index + 1) return;
+      while (occupied.has(spare)) spare++;
+      db.run("UPDATE workout_exercises SET position=? WHERE id=? AND workout_id=?", [spare++, id, current.id]);
+    });
+  }
+
+  const resolved = new Map<number, number>();
+  for (const [index, edit] of requested.entries()) {
+    const prior = original.get(edit.id);
+    const position = structural ? index + 1 : prior!.position;
+    let catalogId: number | null = null;
+    if (!prior || edit.name !== prior.name) {
+      const match = db.exec("SELECT id FROM exercises WHERE name=?", [edit.name])[0]?.values[0]?.[0];
+      if (typeof match === "number") catalogId = match;
+      else {
+        db.run("INSERT INTO exercises (name) VALUES (?)", [edit.name]);
+        catalogId = Number(db.exec("SELECT last_insert_rowid()")[0].values[0][0]);
+      }
+    }
+    if (prior) {
+      db.run("UPDATE workout_exercises SET exercise_id=coalesce(?,exercise_id), position=?, notes=? WHERE id=? AND workout_id=?",
+        [catalogId, position, edit.notes, edit.id, current.id]);
+      resolved.set(edit.id, edit.id);
+    } else {
+      db.run("INSERT INTO workout_exercises (workout_id, exercise_id, position, notes) VALUES (?,?,?,?)",
+        [current.id, catalogId, position, edit.notes]);
+      resolved.set(edit.id, Number(db.exec("SELECT last_insert_rowid()")[0].values[0][0]));
+    }
+  }
+  return resolved;
+}
+
 type WriteVault = Pick<Vault, "adapter" | "getAbstractFileByPath" | "modifyBinary">;
 const writeQueues = new WeakMap<WriteVault, Promise<unknown>>();
 const conflict = () => new Error("Тренировка изменилась в другом окне или после синхронизации. Черновик не перезаписал базу.");
@@ -221,10 +292,10 @@ async function assertNoJournal(vault: WriteVault, path: string, bytes: Uint8Arra
   }
 }
 
-export function saveWorkoutSets(vault: WriteVault, file: TFile, baseline: WorkoutDetails, changes: SetChanges) {
+export function saveWorkoutSets(vault: WriteVault, file: TFile, baseline: WorkoutDetails, changes: SetChanges, exercises?: ExerciseDraft[]) {
   const path = sqliteDashboardPath(file);
   const job = (writeQueues.get(vault) ?? Promise.resolve()).catch(() => undefined).then(async () => {
-    if (!changes.length) return baseline;
+    if (!changes.length && !exercises) return baseline;
     const target = vault.getAbstractFileByPath(path);
     if (!(target instanceof TFile) || sqliteDashboardPath(file) !== path) throw conflict();
     const before = await readSqliteBytes(vault, path);
@@ -243,13 +314,27 @@ export function saveWorkoutSets(vault: WriteVault, file: TFile, baseline: Workou
       const current = workoutFromDatabase(db, baseline.id);
       if (!current || JSON.stringify(current) !== JSON.stringify(baseline)) throw conflict();
       db.run("BEGIN IMMEDIATE");
+      if (exercises && current.exercises.some(row => !exercises.some(edit => edit.id === row.id))) {
+        const dependent = db.exec(`
+          SELECT 1 FROM sqlite_schema AS s JOIN pragma_foreign_key_list(s.name) AS fk
+          WHERE s.type='table' AND (
+            (fk."table"='workout_exercises' AND s.name<>'workout_sets')
+            OR fk."table"='workout_sets'
+          ) LIMIT 1
+        `)[0]?.values.length;
+        if (dependent) throw new Error("К упражнению привязаны дополнительные таблицы. Удаление не сохранено.");
+      }
+      const resolved = exercises ? applyExerciseEdits(db, current, exercises) : undefined;
       const seen = new Set<number>();
-      for (const { exerciseId, sets } of changes) {
-        const original = current.exercises.find(exercise => exercise.id === exerciseId);
-        if (!original || seen.has(exerciseId)) throw conflict();
+      for (const { exerciseId: draftId, sets } of changes) {
+        const exerciseId = resolved ? resolved.get(draftId) : draftId;
+        if (exerciseId === undefined || seen.has(exerciseId)) throw conflict();
+        const original = current.exercises.find(exercise => exercise.id === draftId);
+        if (!original && (!resolved || draftId > 0)) throw conflict();
         seen.add(exerciseId);
+        const originalSets = original?.sets ?? [];
         const ids = new Set<number>();
-        const originals = new Map(original.sets.map(set => [set.id, set]));
+        const originals = new Map(originalSets.map(set => [set.id, set]));
         let previousPosition = 0;
         let previousOriginalPosition = 0;
         let hasNew = false;
@@ -268,7 +353,7 @@ export function saveWorkoutSets(vault: WriteVault, file: TFile, baseline: Workou
           hasNew ||= set.id < 0;
           if (prior) previousOriginalPosition = prior.position;
         }
-        for (const set of original.sets) {
+        for (const set of originalSets) {
           if (!ids.has(set.id)) db.run("DELETE FROM workout_sets WHERE id = ? AND workout_exercise_id = ?", [set.id, exerciseId]);
         }
         for (const set of sets) {

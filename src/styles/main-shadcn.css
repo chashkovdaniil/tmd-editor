@@ -137,3 +137,12 @@
 @container (max-width: 360px) {
   .tmd-shadcn .tmd-sqlite-set-actions { width: 70px; }
 }
+
+.tmd-shadcn .tmd-exercise-dialog {
+  box-sizing: border-box;
+  border: 1px solid var(--tmd-border);
+  overflow-wrap: anywhere;
+}
+.tmd-shadcn .tmd-exercise-dialog::backdrop {
+  background: rgba(0, 0, 0, .45);
+}

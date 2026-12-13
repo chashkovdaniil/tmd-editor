@@ -1,5 +1,6 @@
 import * as React from "react";
-import type { SetChanges } from "../workoutSetDraft";
+import type { ExerciseDraft, SetChanges } from "../workoutSetDraft";
+import type { CatalogExercise } from "../exerciseCatalog";
 import { ChevronDown, Database, Settings } from "lucide-react";
 import { SQLITE_PREVIEW_LIMIT, type SchemaObject, type WorkoutDetails, type WorkoutListRow } from "../sqliteCatalog";
 import { DetailsEmpty, WorkoutPage } from "./WorkoutDetails";
@@ -114,7 +115,7 @@ function SchemaPanel({ path, version, objects }: { path: string; version: number
   );
 }
 
-export function SqliteDashboard({ path, version, objects, workouts, syncError, schedule, onSaveSchedule, loadWorkout, onSaveSets }: {
+export function SqliteDashboard({ path, version, objects, workouts, syncError, schedule, onSaveSchedule, loadWorkout, onSaveSets, loadCatalog }: {
   path: string;
   version: number;
   objects: SchemaObject[];
@@ -122,7 +123,8 @@ export function SqliteDashboard({ path, version, objects, workouts, syncError, s
   syncError?: string;
   schedule: TrainingSchedule | null;
   loadWorkout: (id: number) => Promise<WorkoutDetails | null>;
-  onSaveSets: (baseline: WorkoutDetails, changes: SetChanges) => Promise<WorkoutDetails>;
+  onSaveSets: (baseline: WorkoutDetails, changes: SetChanges, exercises?: ExerciseDraft[]) => Promise<WorkoutDetails>;
+  loadCatalog: () => Promise<CatalogExercise[]>;
   onSaveSchedule: (plan: TrainingSchedule) => Promise<void>;
 }) {
   const [savedSchedule, setSavedSchedule] = React.useState(schedule);
@@ -227,8 +229,8 @@ export function SqliteDashboard({ path, version, objects, workouts, syncError, s
           <div data-tmd-page="workout" data-tmd-motion={motion}>
             <WorkoutPage workout={details ?? undefined} date={details?.date ?? selectedWorkout?.date}
               title={details?.title || archiveRow?.title || selectedWorkout?.title || "Тренировка"}
-              onBack={() => back("workouts")} onSaveSets={async (baseline, changes) => {
-                setDetails(await onSaveSets(baseline, changes));
+              onBack={() => back("workouts")} loadCatalog={loadCatalog} onSaveSets={async (baseline, changes, exercises) => {
+                setDetails(await onSaveSets(baseline, changes, exercises));
                 setDetailsError(false);
               }}>
               {detailsError && <Alert role="status" variant="destructive"><AlertDescription>

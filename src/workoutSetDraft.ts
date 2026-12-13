@@ -3,6 +3,10 @@ import type { WorkoutDetails } from "./sqliteCatalog";
 export type SetFields = { weight: string; reps: string };
 export type SetDraft = SetFields & { id: number; position: number };
 export type WorkoutSetDraft = Record<number, SetDraft[]>;
+export type ExerciseDraft = { id: number; name: string; notes: string | null };
+export const exerciseDraft = (workout: WorkoutDetails): ExerciseDraft[] =>
+  workout.exercises.map(({ id, name, notes }) => ({ id, name, notes }));
+
 export type SetChanges = Array<{
   exerciseId: number;
   sets: Array<{ id: number; position: number; weightKg: number | null; reps: number | null }>;
@@ -25,9 +29,10 @@ export function parseSetField(value: string, field: keyof SetFields) {
   return number;
 }
 
-export function prepareSetChanges(workout: WorkoutDetails, draft: WorkoutSetDraft): SetChanges {
+export function prepareSetChanges(workout: WorkoutDetails, draft: WorkoutSetDraft,
+  exercises = exerciseDraft(workout)): SetChanges {
   const initial = makeSetDraft(workout);
-  return workout.exercises.flatMap(exercise => {
+  return exercises.flatMap(exercise => {
     const sets = draft[exercise.id];
     if (!sets || JSON.stringify(sets) === JSON.stringify(initial[exercise.id])) return [];
     return [{ exerciseId: exercise.id, sets: sets.map(set => {
