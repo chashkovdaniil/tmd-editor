@@ -28,7 +28,13 @@ and there is no root match, it stops without writing. To retry manually, use
 **Создать тестовую базу SQLite** in the command palette.
 
 The file contains the `test_exercises` table with two sample rows and is
-read back after creation. Existing files are never replaced. sql.js and its
+read back after creation. The plugin also creates a marked `main.tmd` in the
+same folder if it is absent. Open it to inspect the neighboring database:
+tables, column types, keys, views, indexes, triggers, CREATE statements, and
+up to 20 sample rows per table. Opening it or clicking **Обновить** reads a
+fresh snapshot; neither action saves anything. A pre-existing unmarked
+`main.tmd` is never replaced and remains a regular workout file.
+Existing database files are never replaced either. sql.js and its
 WebAssembly are bundled, with no external download at runtime. The command
 does not read or change workouts or their exercise catalog. This experimental
 file is not the storage for workouts. Use a test vault first; iCloud may sync

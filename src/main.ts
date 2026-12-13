@@ -34,11 +34,15 @@ export default class TmdPlugin extends Plugin {
       if (this.unloaded || sqliteDemoRunning) return;
       sqliteDemoRunning = true;
       try {
-        const { status, path } = await createSqliteDemo(this.app.vault);
+        const result = await createSqliteDemo(this.app.vault);
+        const { status, path } = result;
         if (status === "created") {
           new Notice(`${path}: таблица test_exercises, 2 строки. Запись и чтение проверены.`);
         } else if (manual) {
           new Notice(`Файл ${path} уже есть. Он не изменён.`);
+        }
+        if ("dashboardPath" in result) {
+          new Notice(`${result.dashboardPath}: обзор структуры SQLite.`);
         }
       } catch (error) {
         new Notice("Ошибка проверки SQLite: " + String(error));

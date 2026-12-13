@@ -1,9 +1,12 @@
-import { TFolder, type Vault } from "obsidian";
+import { TFolder, type TFile, type Vault } from "obsidian";
 import initSqlJs from "sql.js/dist/sql-wasm-browser.js";
 import wasmBase64 from "sql.js/dist/sql-wasm-browser.wasm";
 
 const WORKOUTS_FOLDER = "Тренировки";
 const DEMO_FILENAME = "TMD-SQLite-test.sqlite";
+const DASHBOARD_FILENAME = "main.tmd";
+const DASHBOARD_MARKER = "<!-- tmd-editor:sqlite-dashboard:v1 -->";
+export const SQLITE_PREVIEW_LIMIT = 20;
 let engine: ReturnType<typeof initSqlJs> | undefined;
 
 function getEngine() {
@@ -18,7 +21,7 @@ function getEngine() {
   return engine;
 }
 
-type DemoVault = Pick<Vault, "adapter" | "getAllLoadedFiles" | "createFolder" | "createBinary" | "readBinary">;
+type DemoVault = Pick<Vault, "adapter" | "getAllLoadedFiles" | "createFolder" | "createBinary" | "readBinary" | "create">;
 
 async function resolveFolder(vault: DemoVault): Promise<string> {
   const folders = vault.getAllLoadedFiles().filter(
@@ -33,8 +36,7 @@ async function resolveFolder(vault: DemoVault): Promise<string> {
   return WORKOUTS_FOLDER;
 }
 
-export async function createSqliteDemo(vault: DemoVault) {
-  const path = `${await resolveFolder(vault)}/${DEMO_FILENAME}`;
+async function ensureDatabase(vault: DemoVault, path: string) {
   if (await vault.adapter.exists(path)) return { status: "exists", path } as const;
 
   const { Database } = await getEngine();
@@ -63,4 +65,91 @@ export async function createSqliteDemo(vault: DemoVault) {
     reopened.close();
   }
   return { status: "created", path } as const;
+}
+
+export async function createSqliteDemo(vault: DemoVault) {
+  const folder = await resolveFolder(vault);
+  const database = await ensureDatabase(vault, `${folder}/${DEMO_FILENAME}`);
+  const dashboardPath = `${folder}/${DASHBOARD_FILENAME}`;
+  if (!(await vault.adapter.exists(dashboardPath))) {
+    await vault.create(dashboardPath, DASHBOARD_MARKER + "\n");
+    return { ...database, dashboardPath };
+  }
+  return database;
+}
+
+export function isSqliteDashboardCandidate(file: TFile): boolean {
+  return file.name === DASHBOARD_FILENAME && file.parent?.name === WORKOUTS_FOLDER;
+}
+
+export function isSqliteDashboardMarker(contents: string): boolean {
+  return contents.trim() === DASHBOARD_MARKER;
+}
+
+type Cell = string | number | null | Uint8Array;
+export interface SchemaObject {
+  type: string;
+  name: string;
+  owner: string;
+  ddl: string | null;
+  columns: Cell[][];
+  foreignKeys: Cell[][];
+  preview?: { columns: string[]; rows: Cell[][]; hasMore: boolean };
+  previewError?: string;
+}
+
+export async function readSqliteDashboard(vault: Pick<Vault, "adapter">, file: TFile) {
+  if (!file.parent) throw new Error("Папка базы не найдена.");
+  const path = `${file.parent.path}/${DEMO_FILENAME}`;
+  if (!(await vault.adapter.exists(path))) {
+    throw new Error(`Не найден файл ${DEMO_FILENAME} рядом с main.tmd.`);
+  }
+  const bytes = new Uint8Array(await vault.adapter.readBinary(path));
+  if (bytes.length < 100 || String.fromCharCode(...bytes.subarray(0, 16)) !== "SQLite format 3\0") {
+    throw new Error(`Файл ${DEMO_FILENAME} не похож на базу SQLite.`);
+  }
+
+  const { Database } = await getEngine();
+  const db = new Database(bytes);
+  try {
+    db.run("PRAGMA query_only = ON; PRAGMA trusted_schema = OFF");
+    const objects: SchemaObject[] = (db.exec(`
+      SELECT type, name, tbl_name, sql FROM main.sqlite_schema
+      WHERE name NOT GLOB 'sqlite_*' OR (type = 'index' AND sql IS NULL)
+      ORDER BY CASE type WHEN 'table' THEN 0 WHEN 'view' THEN 1 WHEN 'index' THEN 2 ELSE 3 END, name
+    `)[0]?.values ?? []).map(([type, name, owner, ddl]) => ({
+      type: String(type), name: String(name), owner: String(owner),
+      ddl: typeof ddl === "string" ? ddl : null,
+      columns: [], foreignKeys: [],
+    }));
+
+    for (const object of objects) {
+      if (object.type !== "table" && object.type !== "view") continue;
+      try {
+        object.columns = db.exec(
+          `SELECT name, type, "notnull", dflt_value, pk FROM pragma_table_xinfo(?, 'main') ORDER BY cid`,
+          [object.name],
+        )[0]?.values ?? [];
+        if (object.type === "table") {
+          object.foreignKeys = db.exec(
+            `SELECT "from", "table", "to", on_update, on_delete FROM pragma_foreign_key_list(?, 'main') ORDER BY id, seq`,
+            [object.name],
+          )[0]?.values ?? [];
+          const identifier = '"' + object.name.replace(/"/g, '""') + '"';
+          const sample = db.exec(`SELECT * FROM main.${identifier} LIMIT ${SQLITE_PREVIEW_LIMIT + 1}`)[0];
+          object.preview = {
+            columns: sample?.columns ?? [],
+            rows: (sample?.values ?? []).slice(0, SQLITE_PREVIEW_LIMIT),
+            hasMore: (sample?.values.length ?? 0) > SQLITE_PREVIEW_LIMIT,
+          };
+        }
+      } catch (error) {
+        // Keep the rest of the schema visible even if one view/table cannot be read.
+        object.previewError = String(error);
+      }
+    }
+    return { path, objects };
+  } finally {
+    db.close();
+  }
 }
