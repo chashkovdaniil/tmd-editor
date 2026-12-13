@@ -1,8 +1,9 @@
-import type { Vault } from "obsidian";
+import { TFolder, type Vault } from "obsidian";
 import initSqlJs from "sql.js/dist/sql-wasm-browser.js";
 import wasmBase64 from "sql.js/dist/sql-wasm-browser.wasm";
 
-export const SQLITE_DEMO_PATH = "TMD-SQLite-test.sqlite";
+const WORKOUTS_FOLDER = "Тренировки";
+const DEMO_FILENAME = "TMD-SQLite-test.sqlite";
 let engine: ReturnType<typeof initSqlJs> | undefined;
 
 function getEngine() {
@@ -17,8 +18,24 @@ function getEngine() {
   return engine;
 }
 
-export async function createSqliteDemo(vault: Pick<Vault, "adapter" | "createBinary" | "readBinary">) {
-  if (await vault.adapter.exists(SQLITE_DEMO_PATH)) return "exists";
+type DemoVault = Pick<Vault, "adapter" | "getAllLoadedFiles" | "createFolder" | "createBinary" | "readBinary">;
+
+async function resolveFolder(vault: DemoVault): Promise<string> {
+  const folders = vault.getAllLoadedFiles().filter(
+    file => file instanceof TFolder && file.name === WORKOUTS_FOLDER,
+  );
+  if (folders.some(folder => folder.path === WORKOUTS_FOLDER)) return WORKOUTS_FOLDER;
+  if (folders.length === 1) return folders[0].path;
+  if (folders.length > 1) {
+    throw new Error("Найдено несколько папок «Тренировки». Создание базы пропущено.");
+  }
+  await vault.createFolder(WORKOUTS_FOLDER);
+  return WORKOUTS_FOLDER;
+}
+
+export async function createSqliteDemo(vault: DemoVault) {
+  const path = `${await resolveFolder(vault)}/${DEMO_FILENAME}`;
+  if (await vault.adapter.exists(path)) return { status: "exists", path } as const;
 
   const { Database } = await getEngine();
   const db = new Database();
@@ -34,7 +51,8 @@ export async function createSqliteDemo(vault: Pick<Vault, "adapter" | "createBin
   }
 
   // Never update a file already at this path, even if it is not a SQLite DB.
-  const file = await vault.createBinary(SQLITE_DEMO_PATH, bytes);
+  if (await vault.adapter.exists(path)) return { status: "exists", path } as const;
+  const file = await vault.createBinary(path, bytes);
   const reopened = new Database(new Uint8Array(await vault.readBinary(file)));
   try {
     const rows = reopened.exec("SELECT id, name FROM test_exercises ORDER BY id")[0]?.values;
@@ -44,5 +62,5 @@ export async function createSqliteDemo(vault: Pick<Vault, "adapter" | "createBin
   } finally {
     reopened.close();
   }
-  return "created";
+  return { status: "created", path } as const;
 }
