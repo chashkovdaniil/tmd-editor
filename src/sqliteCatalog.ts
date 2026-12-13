@@ -115,8 +115,9 @@ export function sqliteDashboardPath(file: TFile): string {
   return `${file.parent.path}/${CATALOG_FILENAME}`;
 }
 
-export async function readSqliteDashboard(vault: Pick<Vault, "adapter">, file: TFile) {
-  const path = sqliteDashboardPath(file);
+type SqliteVault = Pick<Vault, "adapter">;
+
+async function openReadOnly(vault: SqliteVault, path: string) {
   if (!(await vault.adapter.exists(path))) {
     throw new Error(`Не найден файл ${CATALOG_FILENAME} рядом с main.tmd.`);
   }
@@ -129,6 +130,75 @@ export async function readSqliteDashboard(vault: Pick<Vault, "adapter">, file: T
   const db = new Database(bytes);
   try {
     db.run("PRAGMA query_only = ON; PRAGMA trusted_schema = OFF");
+    return db;
+  } catch (error) {
+    db.close();
+    throw error;
+  }
+}
+
+export interface WorkoutSet {
+  position: number;
+  weightKg: number | null;
+  reps: number | null;
+}
+
+export interface WorkoutExercise {
+  id: number;
+  position: number;
+  name: string;
+  notes: string | null;
+  muscleGroup: string | null;
+  sets: WorkoutSet[];
+}
+
+export interface WorkoutDetails extends WorkoutListRow {
+  notes: string | null;
+  exercises: WorkoutExercise[];
+}
+
+const nullableText = (value: Cell) => typeof value === "string" ? value : null;
+const nullableNumber = (value: Cell) => typeof value === "number" ? value : null;
+
+export async function readWorkoutDetails(vault: SqliteVault, file: TFile, workoutId: number): Promise<WorkoutDetails | null> {
+  const db = await openReadOnly(vault, sqliteDashboardPath(file));
+  try {
+    const row = db.exec("SELECT id, workout_date, title, notes FROM main.workouts WHERE id = ?", [workoutId])[0]?.values[0];
+    if (!row) return null;
+    const workout: WorkoutDetails = {
+      id: Number(row[0]), date: String(row[1]), title: nullableText(row[2]), notes: nullableText(row[3]), exercises: [],
+    };
+    const byId = new Map<number, WorkoutExercise>();
+    for (const [id, position, name, notes, muscleGroup] of db.exec(`
+      SELECT we.id, we.position, e.name, we.notes, mg.name
+      FROM main.workout_exercises AS we
+      JOIN main.exercises AS e ON e.id = we.exercise_id
+      LEFT JOIN main.muscle_groups AS mg ON mg.id = e.muscle_group_id
+      WHERE we.workout_id = ? ORDER BY we.position
+    `, [workoutId])[0]?.values ?? []) {
+      const exercise = { id: Number(id), position: Number(position), name: String(name),
+        notes: nullableText(notes), muscleGroup: nullableText(muscleGroup), sets: [] };
+      workout.exercises.push(exercise);
+      byId.set(exercise.id, exercise);
+    }
+    for (const [id, position, weight, reps] of db.exec(`
+      SELECT s.workout_exercise_id, s.position, s.weight_kg, s.reps
+      FROM main.workout_exercises AS we
+      JOIN main.workout_sets AS s ON s.workout_exercise_id = we.id
+      WHERE we.workout_id = ? ORDER BY we.position, s.position
+    `, [workoutId])[0]?.values ?? []) {
+      byId.get(Number(id))?.sets.push({ position: Number(position), weightKg: nullableNumber(weight), reps: nullableNumber(reps) });
+    }
+    return workout;
+  } finally {
+    db.close();
+  }
+}
+
+export async function readSqliteDashboard(vault: SqliteVault, file: TFile) {
+  const path = sqliteDashboardPath(file);
+  const db = await openReadOnly(vault, path);
+  try {
     const objects: SchemaObject[] = (db.exec(`
       SELECT type, name, tbl_name, sql FROM main.sqlite_schema
       WHERE name NOT GLOB 'sqlite_*' OR (type = 'index' AND sql IS NULL)

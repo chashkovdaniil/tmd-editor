@@ -1,7 +1,9 @@
 import * as React from "react";
+import { DetailsIcon } from "./WorkoutDetails";
+import { Button } from "./shadcn/button";
 import type { WorkoutListRow } from "../sqliteCatalog";
 import { Badge } from "./shadcn/badge";
-import { Item, ItemContent, ItemMedia, ItemTitle } from "./shadcn/item";
+import { Item } from "./shadcn/item";
 import { Empty, EmptyHeader, EmptyTitle } from "./shadcn/empty";
 import { Alert, AlertDescription } from "./shadcn/alert";
 import { Accordion, AccordionContent, AccordionItem, AccordionTrigger } from "./shadcn/accordion";
@@ -37,7 +39,11 @@ function AccordionLabel({ title, count }: { title: string | number; count: numbe
   );
 }
 
-function MonthList({ months, openNewest = false }: { months: Year; openNewest?: boolean }) {
+type OpenWorkout = (workout: WorkoutListRow, trigger: HTMLButtonElement) => void;
+
+function MonthList({ months, openNewest = false, onOpenWorkout }: {
+  months: Year; openNewest?: boolean; onOpenWorkout: OpenWorkout;
+}) {
   const sorted = [...months.entries()].sort(([a], [b]) => b - a);
   const initial = openNewest && sorted.length ? [String(sorted[0][0])] : [];
   return (
@@ -48,16 +54,19 @@ function MonthList({ months, openNewest = false }: { months: Year; openNewest?: 
           <AccordionContent className="tmd-pb-2">
             <ul className="tmd-m-0 tmd-list-none tmd-px-2 tmd-py-0">
               {rows.map(row => (
-                <Item key={row.id} asChild size="sm" className="tmd-border-0 tmd-px-0 tmd-py-2">
-                  <li>
-                    <ItemMedia className="tmd-min-w-[3rem] tmd-justify-start tmd-tabular-nums tmd-text-muted-foreground">
-                      <time dateTime={row.date}>{row.date.slice(8, 10)}.{row.date.slice(5, 7)}</time>
-                    </ItemMedia>
-                    <ItemContent className="tmd-min-w-0">
-                      <ItemTitle className="tmd-font-normal">{row.title || "Тренировка"}</ItemTitle>
-                    </ItemContent>
-                  </li>
-                </Item>
+                <li key={row.id}>
+                  <Item asChild size="sm" className="tmd-border-0">
+                    <Button type="button" variant="ghost"
+                      className="tmd-h-auto tmd-w-full tmd-flex-nowrap tmd-justify-start tmd-whitespace-normal tmd-px-2 tmd-py-2 tmd-text-left"
+                      onClick={event => onOpenWorkout(row, event.currentTarget)}>
+                      <time dateTime={row.date} className="tmd-w-12 tmd-shrink-0 tmd-tabular-nums tmd-text-muted-foreground">
+                        {row.date.slice(8, 10)}.{row.date.slice(5, 7)}
+                      </time>
+                      <span className="tmd-min-w-0 tmd-flex-1 tmd-font-normal">{row.title || "Тренировка"}</span>
+                      <DetailsIcon name="chevron-right" className="tmd-text-muted-foreground" />
+                    </Button>
+                  </Item>
+                </li>
               ))}
             </ul>
           </AccordionContent>
@@ -67,7 +76,7 @@ function MonthList({ months, openNewest = false }: { months: Year; openNewest?: 
   );
 }
 
-export function WorkoutArchive({ workouts }: { workouts: WorkoutListRow[] | null }) {
+export function WorkoutArchive({ workouts, onOpenWorkout }: { workouts: WorkoutListRow[] | null; onOpenWorkout: OpenWorkout }) {
   if (workouts === null) return (
     <Alert role="status"><AlertDescription>Для списка тренировок нужна схема SQLite v2 или новее.</AlertDescription></Alert>
   );
@@ -82,7 +91,7 @@ export function WorkoutArchive({ workouts }: { workouts: WorkoutListRow[] | null
     <>
       {current ? (
         <section aria-label="Тренировки этого года">
-          <MonthList months={current} openNewest={latestYear === currentYear} />
+          <MonthList onOpenWorkout={onOpenWorkout} months={current} openNewest={latestYear === currentYear} />
         </section>
       ) : workouts.length === 0 && (
         <Empty className="tmd-border-0 tmd-p-4">
@@ -98,7 +107,7 @@ export function WorkoutArchive({ workouts }: { workouts: WorkoutListRow[] | null
                   <AccordionLabel title={year} count={[...months.values()].reduce((sum, rows) => sum + rows.length, 0)} />
                 </AccordionTrigger>
                 <AccordionContent className="tmd-pb-2 tmd-pl-3">
-                  <MonthList months={months} openNewest={year === latestYear} />
+                  <MonthList onOpenWorkout={onOpenWorkout} months={months} openNewest={year === latestYear} />
                 </AccordionContent>
               </AccordionItem>
             ))}

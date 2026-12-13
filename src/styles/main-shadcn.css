@@ -103,7 +103,6 @@
   z-index: 3;
   min-height: 48px;
   padding-block: 4px;
-  border-bottom: 1px solid var(--tmd-border);
 }
 .tmd-shadcn .tmd-accordion-motion {
   --tmd-disclosure-height: var(--radix-accordion-content-height);

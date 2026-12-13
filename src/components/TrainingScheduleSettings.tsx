@@ -12,8 +12,6 @@ import { Item, ItemContent, ItemGroup, ItemMedia, ItemTitle } from "./shadcn/ite
 import { Alert, AlertDescription } from "./shadcn/alert";
 import { Card } from "./shadcn/card";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "./shadcn/select";
-import { Breadcrumb, BreadcrumbItem, BreadcrumbLink, BreadcrumbList, BreadcrumbPage, BreadcrumbSeparator } from "./shadcn/breadcrumb";
-import { Separator } from "./shadcn/separator";
 
 const WEEK = [[1,"Пн"],[2,"Вт"],[3,"Ср"],[4,"Чт"],[5,"Пт"],[6,"Сб"],[0,"Вс"]] as const;
 const field = "tmd-min-w-0 tmd-bg-background tmd-px-2 tmd-text-base tmd-text-foreground";
@@ -95,23 +93,9 @@ export function TrainingScheduleSettings({ schedule, onSave, onBack, onCancel }:
           title="Назад к тренировкам" disabled={saving} onClick={onBack} className="tmd-shrink-0">
           <ArrowLeft aria-hidden="true" />
         </Button>
-        <Separator decorative orientation="vertical" className="tmd-h-5" />
-        <Breadcrumb aria-label="Разделы тренировок" className="tmd-min-w-0">
-          <BreadcrumbList className="tmd-m-0 tmd-list-none tmd-p-0">
-            <BreadcrumbItem className="tmd-hidden sm:tmd-inline-flex">
-              <BreadcrumbLink asChild>
-                <Button type="button" size="sm" variant="link" disabled={saving} onClick={onBack}
-                  className="tmd-h-auto tmd-p-0 tmd-text-muted-foreground">Тренировки</Button>
-              </BreadcrumbLink>
-            </BreadcrumbItem>
-            <BreadcrumbSeparator className="tmd-hidden sm:tmd-block" />
-            <BreadcrumbItem>
-              <h2 tabIndex={-1} className="tmd-m-0 tmd-text-lg tmd-font-semibold tmd-leading-tight">
-                <BreadcrumbPage className="tmd-font-semibold">Расписание тренировок</BreadcrumbPage>
-              </h2>
-            </BreadcrumbItem>
-          </BreadcrumbList>
-        </Breadcrumb>
+        <h2 tabIndex={-1} className="tmd-m-0 tmd-text-lg tmd-font-semibold tmd-leading-tight">
+          Расписание тренировок
+        </h2>
       </header>
       <form noValidate onSubmit={submit}>
         <fieldset disabled={saving} className="tmd-m-0 tmd-min-w-0 tmd-border-0 tmd-p-0">

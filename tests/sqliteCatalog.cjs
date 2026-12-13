@@ -612,3 +612,42 @@ test("a missing dashboard database can arrive through sync after the view opens"
     db.close();
   }
 });
+
+test("main.tmd loads the selected workout's exercise notes and ordered sets, without writing", async () => {
+  const SQL = await initSqlJs();
+  const db = new SQL.Database();
+  try {
+    db.run(sqlFile("catalog-v1.sql"));
+    db.run(sqlFile("workouts-v2.sql"));
+    db.run(`
+      INSERT INTO muscle_groups VALUES (2, 'Грудь');
+      INSERT INTO exercises (id, name, muscle_group_id) VALUES (4, 'Жим лёжа', 2);
+      INSERT INTO workouts VALUES (1, '2026-12-13', 'Грудь', 'Заметка'), (2, '2026-12-13', 'Другая запись', NULL);
+      INSERT INTO workout_exercises VALUES (3, 1, 4, 2, NULL), (2, 1, 4, 1, 'С паузой'), (9, 2, 4, 1, NULL);
+      INSERT INTO workout_sets (workout_exercise_id, position, weight_kg, reps)
+        VALUES (2, 3, 82.5, 6), (9, 1, 120, 1), (2, 2, NULL, 0), (2, 1, 0, NULL);
+    `);
+    const bytes = Uint8Array.from(db.export()).buffer;
+    const { plugin, files, folders, fireReady, createView } = loadPlugin(
+      new Map([[catalogPath, bytes]]), ["Тренировки"], await bundleForViews(),
+    );
+    await plugin.onload();
+    await fireReady();
+    const view = createView();
+    await view.onLoadFile({ name: "main.tmd", parent: folders[0], path: mainPath });
+    const details = await viewState(view).props.loadWorkout(1);
+    assert.deepEqual(JSON.parse(JSON.stringify(details)), {
+      id: 1, date: "2026-12-13", title: "Грудь", notes: "Заметка", exercises: [
+        { id: 2, name: "Жим лёжа", position: 1, notes: "С паузой", muscleGroup: "Грудь", sets: [
+          { position: 1, weightKg: 0, reps: null },
+          { position: 2, weightKg: null, reps: 0 },
+          { position: 3, weightKg: 82.5, reps: 6 },
+        ] },
+        { id: 3, name: "Жим лёжа", position: 2, notes: null, muscleGroup: "Грудь", sets: [] },
+      ],
+    });
+    assert.equal(await viewState(view).props.loadWorkout(999), null);
+    assert.equal(files.get(catalogPath), bytes);
+    assert.equal(files.size, 2);
+  } finally { db.close(); }
+});

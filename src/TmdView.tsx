@@ -2,7 +2,7 @@ import { FileView, Notice, TFile, WorkspaceLeaf } from "obsidian";
 import * as React from "react";
 import * as ReactDOM from "react-dom";
 import { SqliteDashboard, SqliteDashboardError } from "./components/SqliteDashboard";
-import { isSqliteDashboardCandidate, isSqliteDashboardMarker, readSqliteDashboard, sqliteDashboardPath } from "./sqliteCatalog";
+import { isSqliteDashboardCandidate, isSqliteDashboardMarker, readSqliteDashboard, readWorkoutDetails, sqliteDashboardPath } from "./sqliteCatalog";
 import { watchSqliteDashboard } from "./sqliteDashboardWatch";
 import { TmdEditor } from "./components/TmdEditor";
 import { loadExerciseCatalog } from "./exerciseCatalog";
@@ -115,11 +115,13 @@ export class TmdView extends FileView {
     const vault = this.app.vault;
     let snapshot: Awaited<ReturnType<typeof readSqliteDashboard>> | undefined;
 
+    const loadWorkout = (id: number) => readWorkoutDetails(vault, file, id);
+
     const paint = (syncError?: string) => {
       if (generation !== this.generation) return;
       ReactDOM.render(
         snapshot ? (
-          <SqliteDashboard key={generation} {...snapshot} syncError={syncError}
+          <SqliteDashboard key={generation} {...snapshot} syncError={syncError} loadWorkout={loadWorkout}
             schedule={this.plugin.settings.trainingSchedule}
             onSaveSchedule={plan => this.plugin.saveTrainingSchedule(plan)} />
         ) : <SqliteDashboardError error={syncError ?? ""} />,
