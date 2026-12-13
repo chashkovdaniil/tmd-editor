@@ -200,7 +200,7 @@ export function WorkoutPage({ workout, date, title, onBack, onSaveSets, loadCata
                 ])} />
               </div>
             </WorkoutExerciseCard>
-            <div className="tmd-mb-3 tmd-flex">
+            <div style={{ display: "flex", paddingBottom: 16 }}>
               <EditorButton type="button" variant="dashed" style={{ width: "100%" }} disabled={saving}
                 onClick={() => setDialog({ kind: "add", afterId: exercise.id })}>+ Упражнение</EditorButton>
             </div>

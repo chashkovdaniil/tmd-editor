@@ -58,23 +58,39 @@ to a copy with a client that stops on the first error (e.g.
 and `PRAGMA foreign_key_check` has no rows. The v2 script adds tables without
 rewriting the catalog rows.
 
-The marked `main.tmd` only reads the neighboring database. It lists all SQLite
-workouts newest first. The current year shows months without a year heading; other years are grouped
-into collapsible years and months without a separate archive heading. On every
-open, the latest populated month is expanded even if it is in the archive. **Схема SQLite** opens the schema and up to 20
-sample rows per table. The dashboard reads SQLite on open and again when the
-local database changes, without resetting the form or expanded sections. It
-listens to vault events and checks the file metadata every five seconds while
-the view is open to catch changes from sync. It does not force iCloud to sync
-and does not read a separate WAL file. The view does not write
-anything or show JSON workouts. An existing `main.tmd` without the marker is not converted
-or overwritten. The old `TMD-SQLite-test.sqlite` and any existing
-`workouts.sqlite` are left untouched. WASM is bundled for offline use.
+The marked `main.tmd` lists SQLite workouts newest first. The current year shows
+months without a year heading; earlier years are grouped into collapsible years
+and months. On opening the view, the latest populated month is expanded even if
+it is in the archive. **Схема SQLite** displays the schema and up to 20 sample
+rows per table. The dashboard reloads the local database on vault events and
+checks file metadata every five seconds without resetting open sections or
+discarding a workout draft. It does not force iCloud to sync or read a separate
+WAL file. Setup does not replace existing databases or an unmarked `main.tmd`.
+WASM is bundled for offline use.
+
+Opening a workout shows all exercises and sets on one scrollable page. Edit
+weight and repetitions in place, or use the set controls to add, copy the
+previous set, clear both fields, clear repetitions only, or delete. Each
+exercise card supports notes, a name change for this workout, and removal from
+this workout. **+ Упражнение** inserts after that card and uses the SQLite
+catalog; a new name is added to the catalog on save. This screen currently
+opens existing SQLite workouts; it does not create new workout records.
+
+SQLite editing requires schema v2. Edits are drafts until you choose
+**Сохранить подходы** or **Сохранить тренировку**. The plugin checks for
+observable file conflicts before writing, but this is not multi-device merging.
+Back inside the workout screen guards unsaved edits; save or cancel before
+switching files or closing the Obsidian view.
+
+The separate schedule screen supports either an interval with a configurable
+number of rest days, or selected weekdays, and a configurable cycle of muscle
+groups and intensities. It stores the plan in Obsidian plugin settings, not in
+SQLite or JSON workout records. It does not change workout history or generate
+new workouts.
 
 **No migration or cutover.** Normal workout files and the existing exercise
-picker still use their JSON code paths. The plugin does not copy data into
-SQLite. Populate it separately, preferably from one device while iCloud
-syncs, not through concurrent writes on different devices.
+picker still use their JSON code paths. The plugin does not import historical JSON into SQLite. Populate it separately.
+With iCloud, edit from one device at a time and allow sync to complete.
 
 ## Workout files
 
