@@ -110,7 +110,6 @@ export function TrainingScheduleSettings({ schedule, onSave, children }: React.P
         <Card className="tmd-mb-4 tmd-shadow-none">
           <CardHeader className="tmd-px-3.5 tmd-py-3.5">
             <h3 className="tmd-m-0 tmd-text-lg tmd-font-semibold">Расписание тренировок</h3>
-            <p className={muted}>План не меняет историю тренировок.</p>
           </CardHeader>
           <CardContent className="tmd-px-3.5 tmd-pb-3.5">
             <form noValidate onSubmit={submit}>
@@ -155,9 +154,6 @@ export function TrainingScheduleSettings({ schedule, onSave, children }: React.P
                 <label className="tmd-mt-3 tmd-block tmd-text-sm tmd-font-medium" htmlFor={id + "-start"}>Дата начала цикла</label>
                 <Input id={id + "-start"} className={field + " tmd-mt-1 tmd-max-w-48"} type="date" value={draft.startDate}
                   onChange={event => setDraft(old => ({ ...old, startDate: event.target.value }))} />
-                <p className={muted + " tmd-mb-0 tmd-mt-1"}>{draft.mode === "interval"
-                  ? "В этот день запланирован первый шаг."
-                  : "Первый шаг выпадет на ближайший выбранный день, начиная с этой даты."}</p>
 
                 <div className="tmd-mb-2 tmd-mt-4 tmd-flex tmd-flex-wrap tmd-items-center tmd-justify-between tmd-gap-2">
                   <h4 className="tmd-m-0 tmd-font-semibold">Цикл тренировок</h4>
@@ -202,15 +198,17 @@ export function TrainingScheduleSettings({ schedule, onSave, children }: React.P
                   </li>)}
                 </ol>
 
-                <div className="tmd-mt-4 tmd-rounded-md tmd-bg-secondary tmd-p-3">
-                  <h4 className="tmd-m-0 tmd-text-sm tmd-font-semibold">Ближайшие тренировки</h4>
-                  {next.length ? <ul className="tmd-mb-0 tmd-mt-1 tmd-list-none tmd-space-y-1 tmd-p-0 tmd-text-sm">
-                    {next.map(event => <li key={event.date} className="tmd-flex tmd-flex-wrap tmd-gap-x-2">
-                      <time dateTime={event.date} className="tmd-min-w-20 tmd-text-muted-foreground">{formatDate(event.date)}</time>
-                      <span>{trainingLabel(event.step)}</span>
-                    </li>)}
-                  </ul> : <p className={muted + " tmd-mb-0 tmd-mt-1"}>Укажи дату начала и параметры, чтобы увидеть план.</p>}
-                </div>
+                {next.length > 0 && (
+                  <div className="tmd-mt-4 tmd-rounded-md tmd-bg-secondary tmd-p-3">
+                    <h4 className="tmd-m-0 tmd-text-sm tmd-font-semibold">Ближайшие тренировки</h4>
+                    <ul className="tmd-mb-0 tmd-mt-1 tmd-list-none tmd-space-y-1 tmd-p-0 tmd-text-sm">
+                      {next.map(event => <li key={event.date} className="tmd-flex tmd-flex-wrap tmd-gap-x-2">
+                        <time dateTime={event.date} className="tmd-min-w-20 tmd-text-muted-foreground">{formatDate(event.date)}</time>
+                        <span>{trainingLabel(event.step)}</span>
+                      </li>)}
+                    </ul>
+                  </div>
+                )}
                 {error && <p role="alert" className="tmd-text-sm tmd-text-destructive">{error}</p>}
                 <div className="tmd-mt-3 tmd-flex tmd-flex-wrap tmd-justify-end tmd-gap-2">
                   <Button type="button" variant="ghost" onClick={() => changeOpen(false)}>Отмена</Button>
