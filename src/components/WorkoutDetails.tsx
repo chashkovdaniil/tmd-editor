@@ -8,7 +8,7 @@ import { Empty, EmptyHeader, EmptyTitle } from "./shadcn/empty";
 import { Input } from "./shadcn/input";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "./shadcn/table";
 import { EditorButton, tmdUi } from "./tmdUi";
-import { AddSetButton, WorkoutExerciseCard, WorkoutTitleCard, workoutUi } from "./WorkoutLayout";
+import { AddSetButton, WorkoutExerciseCard, workoutUi } from "./WorkoutLayout";
 
 export function DetailsIcon({ name, className = "" }: { name: IconName; className?: string }) {
   const icon = React.useRef<HTMLSpanElement>(null);
@@ -124,18 +124,21 @@ export function WorkoutPage({ workout, date, title, onBack, onSaveSets, children
 
   return (
     <div style={tmdUi.page}>
-      <header style={tmdUi.topPanel}>
-        <div style={tmdUi.fileInfo}>
-          <span style={tmdUi.overline}>Дата тренировки</span>
-          {date && <time dateTime={date} style={tmdUi.fileName}>{date}</time>}
-        </div>
+      <header className="tmd-page-topbar tmd-mb-3 tmd-flex tmd-min-w-0 tmd-items-center tmd-gap-2.5 tmd-bg-background">
         <Button type="button" size="icon" variant="ghost" aria-label="Назад к списку тренировок"
           title="Назад к списку тренировок" className="tmd-shrink-0" disabled={saving}
           onClick={() => dirty ? setError("Сохрани или отмени изменения перед выходом.") : onBack()}>
           <DetailsIcon name="arrow-left" />
         </Button>
+        {date && (
+          <time dateTime={date} className="tmd-shrink-0 tmd-text-sm tmd-tabular-nums tmd-text-muted-foreground">
+            {date.split("-").reverse().join(".")}
+          </time>
+        )}
+        <h2 tabIndex={-1} className="tmd-m-0 tmd-min-w-0 tmd-text-lg tmd-font-semibold tmd-leading-tight">
+          {title}
+        </h2>
       </header>
-      <WorkoutTitleCard title={title} focusable />
       {children}
       {shown?.notes && <div style={{ ...tmdUi.note, whiteSpace: "pre-wrap" }}>{shown.notes}</div>}
       {shown && (shown.exercises.length ? shown.exercises.map(exercise => {

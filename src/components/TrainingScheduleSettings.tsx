@@ -88,7 +88,7 @@ export function TrainingScheduleSettings({ schedule, onSave, onBack, onCancel }:
 
   return (
     <>
-      <header ref={header} className="tmd-schedule-topbar tmd-mb-4 tmd-flex tmd-min-w-0 tmd-items-center tmd-gap-2.5 tmd-bg-background">
+      <header ref={header} className="tmd-page-topbar tmd-mb-4 tmd-flex tmd-min-w-0 tmd-items-center tmd-gap-2.5 tmd-bg-background">
         <Button type="button" size="icon" variant="ghost" aria-label="Назад к тренировкам"
           title="Назад к тренировкам" disabled={saving} onClick={onBack} className="tmd-shrink-0">
           <ArrowLeft aria-hidden="true" />
