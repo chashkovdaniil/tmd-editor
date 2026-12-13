@@ -9,7 +9,8 @@ interface TmdSettings {
   showQuotes: boolean;
   showTimer: boolean;
   showGreeting: boolean;
-  trainingSchedule: TrainingSchedule | null;
+  // Import-only for vaults upgrading from v0.1.29.
+  trainingSchedule?: TrainingSchedule;
 }
 
 const DEFAULT_SETTINGS: TmdSettings = {
@@ -17,7 +18,6 @@ const DEFAULT_SETTINGS: TmdSettings = {
   showQuotes: true,
   showTimer: true,
   showGreeting: true,
-  trainingSchedule: null,
 };
 
 export default class TmdPlugin extends Plugin {
@@ -92,19 +92,7 @@ export default class TmdPlugin extends Plugin {
 
   async loadSettings() {
     this.settings = Object.assign({}, DEFAULT_SETTINGS, await this.loadData());
-    if (!validTrainingSchedule(this.settings.trainingSchedule)) this.settings.trainingSchedule = null;
-  }
-
-  async saveTrainingSchedule(plan: TrainingSchedule) {
-    if (!validTrainingSchedule(plan)) throw new Error("Параметры расписания недействительны.");
-    const previous = this.settings.trainingSchedule;
-    this.settings.trainingSchedule = plan;
-    try {
-      await this.saveSettings();
-    } catch (error) {
-      this.settings.trainingSchedule = previous;
-      throw error;
-    }
+    if (!validTrainingSchedule(this.settings.trainingSchedule)) delete this.settings.trainingSchedule;
   }
 
   async saveSettings() {

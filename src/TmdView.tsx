@@ -2,7 +2,7 @@ import { FileView, Notice, TFile, WorkspaceLeaf } from "obsidian";
 import * as React from "react";
 import * as ReactDOM from "react-dom";
 import { SqliteDashboard, SqliteDashboardError } from "./components/SqliteDashboard";
-import { readPreviousSets, deleteWorkout, readExerciseHistory, saveCatalogItem, isSqliteDashboardCandidate, isSqliteDashboardMarker, readSqliteDashboard, readSqliteExercises, readWorkoutDetails, saveWorkoutSets, sqliteDashboardPath } from "./sqliteCatalog";
+import { saveSqliteSchedule, readPreviousSets, deleteWorkout, readExerciseHistory, saveCatalogItem, isSqliteDashboardCandidate, isSqliteDashboardMarker, readSqliteDashboard, readSqliteExercises, readWorkoutDetails, saveWorkoutSets, sqliteDashboardPath } from "./sqliteCatalog";
 import { watchSqliteDashboard } from "./sqliteDashboardWatch";
 import { TmdEditor } from "./components/TmdEditor";
 import { loadExerciseCatalog } from "./exerciseCatalog";
@@ -131,8 +131,13 @@ export class TmdView extends FileView {
             onSaveCatalogItem={(baseline, next) => saveCatalogItem(vault, file, baseline, next)}
             onDeleteWorkout={baseline => deleteWorkout(vault, file, baseline)}
             onSaveSets={(baseline, changes, exercises, metadata) => saveWorkoutSets(vault, file, baseline, changes, exercises, metadata)}
-            schedule={this.plugin.settings.trainingSchedule}
-            onSaveSchedule={plan => this.plugin.saveTrainingSchedule(plan)} />
+            onSaveSchedule={async (plan, baseline) => {
+              await saveSqliteSchedule(vault, file, plan, baseline);
+              if (snapshot && generation === this.generation) {
+                snapshot = { ...snapshot, schedule: plan };
+                paint();
+              }
+            }} />
         ) : <SqliteDashboardError error={syncError ?? ""} />,
         this.containerEl.children[1]
       );
@@ -140,7 +145,24 @@ export class TmdView extends FileView {
 
     const watch = watchSqliteDashboard(vault, () => file.parent ? sqliteDashboardPath(file) : null, async () => {
       try {
-        snapshot = await readSqliteDashboard(vault, file);
+        let current = await readSqliteDashboard(vault, file);
+        const legacy = this.plugin.settings.trainingSchedule;
+        if (generation !== this.generation) return false;
+        if (!snapshot && current.version === 2 && current.workouts && !current.schedule &&
+            !current.scheduleError && legacy) {
+          // Another device may have populated the singleton since our first read.
+          let migrationError: unknown;
+          try {
+            await saveSqliteSchedule(vault, file, legacy, null);
+          } catch (error) {
+            migrationError = error;
+          }
+          current = await readSqliteDashboard(vault, file);
+          if (!current.schedule && migrationError) {
+            new Notice("Не удалось перенести расписание. " + String(migrationError));
+          }
+        }
+        snapshot = current;
         paint();
         return true;
       } catch (error) {

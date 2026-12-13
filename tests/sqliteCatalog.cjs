@@ -516,28 +516,105 @@ test("when there are only earlier workouts, main.tmd opens their latest year and
   } finally { db.close(); }
 });
 
-test("schedule saves as plugin settings and does not change workouts or SQLite", async () => {
-  const files = new Map([["Тренировки/13.12.26.json", "[]"], [catalogPath, "existing bytes"]]);
-  const { plugin } = loadPlugin(files, ["Тренировки"]);
-  plugin.loadData = async () => ({ showTimer: false });
-  await plugin.onload();
-  assert.equal(plugin.settings.trainingSchedule, null);
-  const plan = {
-    startDate: "2026-12-13", mode: "interval", intervalDays: 3, weekdays: [1, 3, 5],
-    steps: [{ muscle: "back", intensity: "heavy" }],
-  };
-  let saved;
-  plugin.saveData = async value => { saved = structuredClone(value); };
-  await plugin.saveTrainingSchedule(plan);
-  assert.deepEqual(saved.trainingSchedule, plan);
-  assert.equal(saved.showTimer, false);
-  assert.deepEqual([...files], [["Тренировки/13.12.26.json", "[]"], [catalogPath, "existing bytes"]]);
-  plugin.loadData = async () => saved;
-  await plugin.loadSettings();
-  assert.deepEqual(plugin.settings.trainingSchedule, plan);
-  plugin.saveData = async () => { throw new Error("storage"); };
-  await assert.rejects(plugin.saveTrainingSchedule({ ...plan, intervalDays: 4 }), /storage/);
-  assert.deepEqual(plugin.settings.trainingSchedule, plan);
+const schedulePlan = {
+  startDate: "2026-12-13", mode: "interval", intervalDays: 3, weekdays: [1, 3, 5],
+  steps: [{ muscle: "back", intensity: "heavy" }, { muscle: "legs", intensity: "light" }],
+};
+
+async function scheduleFixture(files, settings = {}) {
+  const fixture = loadPlugin(files, ["Тренировки"], await bundleForViews());
+  const writes = [];
+  fixture.plugin.loadData = async () => structuredClone(settings);
+  fixture.plugin.saveData = async value => writes.push(structuredClone(value));
+  await fixture.plugin.onload();
+  await fixture.fireReady();
+  const view = fixture.createView();
+  async function open() {
+    await view.onLoadFile({ name: "main.tmd", parent: fixture.folders[0], path: mainPath });
+    return viewState(view).props;
+  }
+  return { ...fixture, view, open, writes };
+}
+
+test("schedule is saved to SQLite only and stale edits cannot overwrite a synced plan", async () => {
+  const fixture = await scheduleFixture(new Map(), { showTimer: false });
+  const { open, files, writes } = fixture;
+  const untouched = files.get(catalogPath);
+  const initial = await open();
+  assert.equal(initial.schedule, null);
+  assert.equal(initial.scheduleError, undefined);
+  assert.equal(initial.objects.some(o => o.name === "training_schedule"), false);
+  assert.equal(files.get(catalogPath), untouched);
+  const draft = { id: 0, date: "2026-12-12", title: "Спина", notes: null, exercises: [] };
+  const workout = await initial.onSaveSets(draft, [
+    { exerciseId: -1, sets: [{ id: -2, position: 1, weightKg: 50, reps: 12 }] },
+  ], [{ id: -1, name: "Тяга", notes: null }]);
+  const before = files.get(catalogPath);
+  await assert.rejects(initial.onSaveSchedule({ ...schedulePlan, intervalDays: 0 }, null));
+  assert.equal(files.get(catalogPath), before);
+  await initial.onSaveSchedule(schedulePlan, null);
+
+  const first = await open();
+  assert.deepEqual(structuredClone(first.schedule), schedulePlan);
+  const second = await scheduleFixture(files);
+  const other = await second.open();
+  const updated = { ...schedulePlan, mode: "weekdays", weekdays: [2, 4] };
+  await other.onSaveSchedule(updated, other.schedule);
+  const synced = files.get(catalogPath);
+  await assert.rejects(first.onSaveSchedule({ ...schedulePlan, intervalDays: 5 }, first.schedule));
+  assert.equal(files.get(catalogPath), synced);
+  fixture.emit("modify", catalogPath);
+  await fixture.flush();
+  assert.deepEqual(structuredClone(viewState(fixture.view).props.schedule), updated);
+  const reopened = await open();
+  assert.deepEqual(structuredClone(reopened.schedule), updated);
+  assert.deepEqual(await reopened.loadWorkout(workout.id), workout);
+  assert.deepEqual(writes, []);
+  assert.deepEqual(second.writes, []);
+  assert.equal(fixture.plugin.settings.showTimer, false);
+});
+
+test("legacy schedule is imported once and another device's local settings cannot replace it", async () => {
+  const files = new Map([["Тренировки/13.12.26.json", "[]"]]);
+  const desktop = await scheduleFixture(files, { trainingSchedule: schedulePlan, showTimer: false });
+  const initial = await desktop.open();
+  assert.deepEqual(structuredClone(initial.schedule), schedulePlan);
+  const migrated = files.get(catalogPath);
+  const SQL = await initSqlJs();
+  const db = new SQL.Database(new Uint8Array(migrated));
+  try {
+    assert.equal(db.exec("PRAGMA user_version")[0].values[0][0], 2);
+    const rows = db.exec("SELECT id, plan_json FROM training_schedule")[0].values;
+    assert.equal(rows.length, 1);
+    assert.equal(rows[0][0], 1);
+    assert.deepEqual(JSON.parse(rows[0][1]), schedulePlan);
+  } finally { db.close(); }
+  const phone = await scheduleFixture(files, { trainingSchedule: { ...schedulePlan, intervalDays: 7 } });
+  assert.deepEqual(structuredClone((await phone.open()).schedule), schedulePlan);
+  assert.equal(files.get(catalogPath), migrated);
+  assert.equal(files.get("Тренировки/13.12.26.json"), "[]");
+});
+
+test("a corrupt SQLite schedule neither hides workouts nor gets replaced by local settings", async () => {
+  const SQL = await initSqlJs();
+  for (const invalid of ["{", JSON.stringify({ ...schedulePlan, intervalDays: 0 })]) {
+    const db = new SQL.Database();
+    db.run(sqlFile("catalog-v1.sql"));
+    db.run(sqlFile("workouts-v2.sql"));
+    db.run("INSERT INTO workouts (workout_date, title) VALUES ('2026-12-11', 'Спина')");
+    db.run("CREATE TABLE training_schedule (id INTEGER PRIMARY KEY, plan_json TEXT NOT NULL)");
+    db.run("INSERT INTO training_schedule VALUES (1, ?)", [invalid]);
+    const before = Uint8Array.from(db.export()).buffer;
+    db.close();
+    const files = new Map([[catalogPath, before]]);
+    const fixture = await scheduleFixture(files, { trainingSchedule: schedulePlan });
+    const props = await fixture.open();
+    assert.equal(props.schedule, null);
+    assert.ok(props.scheduleError);
+    assert.equal(props.workouts[0].title, "Спина");
+    await assert.rejects(props.onSaveSchedule(schedulePlan, null));
+    assert.equal(files.get(catalogPath), before);
+  }
 });
 
 test("open main.tmd refreshes on SQLite events or metadata changes without remounting", async () => {
