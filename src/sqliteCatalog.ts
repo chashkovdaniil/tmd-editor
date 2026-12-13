@@ -110,9 +110,13 @@ export interface SchemaObject {
   previewError?: string;
 }
 
-export async function readSqliteDashboard(vault: Pick<Vault, "adapter">, file: TFile) {
+export function sqliteDashboardPath(file: TFile): string {
   if (!file.parent) throw new Error("Папка базы не найдена.");
-  const path = `${file.parent.path}/${CATALOG_FILENAME}`;
+  return `${file.parent.path}/${CATALOG_FILENAME}`;
+}
+
+export async function readSqliteDashboard(vault: Pick<Vault, "adapter">, file: TFile) {
+  const path = sqliteDashboardPath(file);
   if (!(await vault.adapter.exists(path))) {
     throw new Error(`Не найден файл ${CATALOG_FILENAME} рядом с main.tmd.`);
   }

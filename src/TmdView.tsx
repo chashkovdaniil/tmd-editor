@@ -2,7 +2,8 @@ import { FileView, Notice, TFile, WorkspaceLeaf } from "obsidian";
 import * as React from "react";
 import * as ReactDOM from "react-dom";
 import { SqliteDashboard, SqliteDashboardError } from "./components/SqliteDashboard";
-import { isSqliteDashboardCandidate, isSqliteDashboardMarker, readSqliteDashboard } from "./sqliteCatalog";
+import { isSqliteDashboardCandidate, isSqliteDashboardMarker, readSqliteDashboard, sqliteDashboardPath } from "./sqliteCatalog";
+import { watchSqliteDashboard } from "./sqliteDashboardWatch";
 import { TmdEditor } from "./components/TmdEditor";
 import { loadExerciseCatalog } from "./exerciseCatalog";
 import type TmdPlugin from "./main";
@@ -13,6 +14,7 @@ export const TMD_VIEW_TYPE = "tmd-view";
 
 export class TmdView extends FileView {
   private generation = 0;
+  private stopDashboard?: () => void;
 
   constructor(leaf: WorkspaceLeaf, private plugin: TmdPlugin, private store: WorkoutStore) {
     super(leaf);
@@ -36,6 +38,7 @@ export class TmdView extends FileView {
   }
 
   async onLoadFile(file: TFile) {
+    this.clearDashboard();
     const generation = ++this.generation;
     const session = {};
     this.showStatus("Загрузка...");
@@ -47,20 +50,13 @@ export class TmdView extends FileView {
         const marker = await this.app.vault.read(file);
         if (generation !== this.generation) return;
         if (isSqliteDashboardMarker(marker)) {
-          const schema = await readSqliteDashboard(this.app.vault, file);
-          if (generation !== this.generation) return;
-          ReactDOM.render(
-            <SqliteDashboard key={generation} {...schema} refresh={refresh}
-              schedule={this.plugin.settings.trainingSchedule}
-              onSaveSchedule={plan => this.plugin.saveTrainingSchedule(plan)} />,
-            this.containerEl.children[1]
-          );
+          await this.openDashboard(file, generation);
           return;
         }
       } catch (error) {
         if (generation !== this.generation) return;
         ReactDOM.render(
-          <SqliteDashboardError error={String(error)} refresh={refresh} />,
+          <SqliteDashboardError error={String(error)} retry={refresh} />,
           this.containerEl.children[1]
         );
         return;
@@ -115,16 +111,53 @@ export class TmdView extends FileView {
     );
   }
 
+  private async openDashboard(file: TFile, generation: number) {
+    const vault = this.app.vault;
+    let snapshot: Awaited<ReturnType<typeof readSqliteDashboard>> | undefined;
+
+    const paint = (syncError?: string) => {
+      if (generation !== this.generation) return;
+      ReactDOM.render(
+        snapshot ? (
+          <SqliteDashboard key={generation} {...snapshot} syncError={syncError}
+            schedule={this.plugin.settings.trainingSchedule}
+            onSaveSchedule={plan => this.plugin.saveTrainingSchedule(plan)} />
+        ) : <SqliteDashboardError error={syncError ?? ""} />,
+        this.containerEl.children[1]
+      );
+    };
+
+    const watch = watchSqliteDashboard(vault, () => file.parent ? sqliteDashboardPath(file) : null, async () => {
+      try {
+        snapshot = await readSqliteDashboard(vault, file);
+        paint();
+        return true;
+      } catch (error) {
+        paint(String(error));
+        return false;
+      }
+    });
+    this.stopDashboard = watch.stop;
+    await watch.initial;
+  }
+
+  private clearDashboard() {
+    this.stopDashboard?.();
+    this.stopDashboard = undefined;
+  }
+
   async onOpen() {
     this.showStatus("Загрузка...");
   }
 
   async onUnloadFile() {
     this.generation++;
+    this.clearDashboard();
   }
 
   async onClose() {
     this.generation++;
+    this.clearDashboard();
     ReactDOM.unmountComponentAtNode(this.containerEl.children[1]);
   }
 }

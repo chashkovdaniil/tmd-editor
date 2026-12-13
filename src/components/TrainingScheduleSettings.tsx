@@ -19,10 +19,10 @@ function formatDate(iso: string) {
     .format(new Date(iso + "T00:00:00Z"));
 }
 
-export function TrainingScheduleSettings({ schedule, onSave, children }: React.PropsWithChildren<{
+export function TrainingScheduleSettings({ schedule, onSave }: {
   schedule: TrainingSchedule | null;
   onSave: (plan: TrainingSchedule) => Promise<void>;
-}>) {
+}) {
   const [open, setOpen] = React.useState(false);
   const [draft, setDraft] = React.useState(() => schedule ?? defaultTrainingSchedule());
   const [intervalInput, setIntervalInput] = React.useState(String(draft.intervalDays));
@@ -98,7 +98,6 @@ export function TrainingScheduleSettings({ schedule, onSave, children }: React.P
       <header ref={header} className="tmd-mb-2 tmd-flex tmd-flex-wrap tmd-items-center tmd-justify-between tmd-gap-3">
         <h2 className="tmd-m-0 tmd-text-[22px] tmd-font-bold tmd-leading-tight">Тренировки</h2>
         <div className="tmd-flex tmd-items-center tmd-gap-2">
-          {children}
           <CollapsibleTrigger asChild>
             <Button type="button" size="icon" variant={open ? "secondary" : "outline"} aria-label="Настройки расписания" title="Настройки расписания">
               <Settings aria-hidden="true" />

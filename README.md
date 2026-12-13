@@ -62,7 +62,11 @@ The marked `main.tmd` only reads the neighboring database. It lists all SQLite
 workouts newest first. The current year shows months without a year heading; other years are grouped
 into collapsible years and months without a separate archive heading. On every
 open, the latest populated month is expanded even if it is in the archive. **Схема SQLite** opens the schema and up to 20
-sample rows per table. **Обновить** rereads the file. The view does not write
+sample rows per table. The dashboard reads SQLite on open and again when the
+local database changes, without resetting the form or expanded sections. It
+listens to vault events and checks the file metadata every five seconds while
+the view is open to catch changes from sync. It does not force iCloud to sync
+and does not read a separate WAL file. The view does not write
 anything or show JSON workouts. An existing `main.tmd` without the marker is not converted
 or overwritten. The old `TMD-SQLite-test.sqlite` and any existing
 `workouts.sqlite` are left untouched. WASM is bundled for offline use.

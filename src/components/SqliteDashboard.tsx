@@ -1,5 +1,5 @@
 import * as React from "react";
-import { ChevronDown, Database, RefreshCw } from "lucide-react";
+import { ChevronDown, Database } from "lucide-react";
 import { SQLITE_PREVIEW_LIMIT, type SchemaObject, type WorkoutListRow } from "../sqliteCatalog";
 import { WorkoutArchive } from "./WorkoutArchive";
 import { TrainingScheduleSettings } from "./TrainingScheduleSettings";
@@ -105,12 +105,12 @@ function SchemaPanel({ path, version, objects }: { path: string; version: number
   );
 }
 
-export function SqliteDashboard({ path, version, objects, workouts, refresh, schedule, onSaveSchedule }: {
+export function SqliteDashboard({ path, version, objects, workouts, syncError, schedule, onSaveSchedule }: {
   path: string;
   version: number;
   objects: SchemaObject[];
   workouts: WorkoutListRow[] | null;
-  refresh: () => void;
+  syncError?: string;
   schedule: TrainingSchedule | null;
   onSaveSchedule: (plan: TrainingSchedule) => Promise<void>;
 }) {
@@ -121,12 +121,10 @@ export function SqliteDashboard({ path, version, objects, workouts, refresh, sch
         <TrainingScheduleSettings schedule={savedSchedule} onSave={async plan => {
           await onSaveSchedule(plan);
           setSavedSchedule(plan);
-        }}>
-          <Button type="button" size="sm" variant="outline" aria-label="Обновить тренировки" onClick={refresh}>
-            <RefreshCw aria-hidden="true" />
-            Обновить
-          </Button>
-        </TrainingScheduleSettings>
+        }} />
+        {syncError && <p role="status" title={syncError} className="tmd-text-xs tmd-text-muted-foreground">
+          База временно недоступна. Показываю последние загруженные тренировки.
+        </p>}
         <SchemaPanel path={path} version={version} objects={objects} />
         <WorkoutArchive workouts={workouts} />
       </main>
@@ -134,13 +132,15 @@ export function SqliteDashboard({ path, version, objects, workouts, refresh, sch
   );
 }
 
-export function SqliteDashboardError({ error, refresh }: { error: string; refresh: () => void }) {
+export function SqliteDashboardError({ error, retry }: { error: string; retry?: () => void }) {
   return (
     <Scope>
       <Card className="tmd-p-4">
         <h2 className="tmd-m-0 tmd-text-[22px] tmd-font-bold">Тренировки</h2>
         <p role="status" className="tmd-text-destructive">Не удалось открыть базу: {error}</p>
-        <Button type="button" variant="outline" onClick={refresh}>Повторить</Button>
+        {retry
+          ? <Button type="button" variant="outline" onClick={retry}>Повторить</Button>
+          : <p className="tmd-text-xs tmd-text-muted-foreground">Проверю снова автоматически.</p>}
       </Card>
     </Scope>
   );

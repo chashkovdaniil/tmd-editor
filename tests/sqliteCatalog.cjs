@@ -20,14 +20,23 @@ function loadPlugin(files = new Map(), folderPaths = [], viewBundle) {
   const commands = [];
   const views = new Map();
   const notices = [];
+  const events = new Map(), intervals = new Map(), timeouts = new Map();
+  let timeId = 0, mtime = 10, binaryReads = 0;
   class Plugin {
     app = {
       vault: {
         adapter: {
           exists: async file => files.has(file),
           read: async file => files.get(file),
-          readBinary: async file => files.get(file),
+          readBinary: async file => { binaryReads++; return files.get(file); },
+          stat: async file => files.has(file) ? { mtime, ctime: mtime, size: files.get(file)?.byteLength ?? 0 } : null,
         },
+        on: (name, callback) => {
+          const ref = {};
+          events.set(ref, { name, callback });
+          return ref;
+        },
+        offref: ref => events.delete(ref),
         read: async file => files.get(file.path),
         getAllLoadedFiles: () => folders,
         createFolder: async name => {
@@ -77,6 +86,10 @@ function loadPlugin(files = new Map(), folderPaths = [], viewBundle) {
     TextDecoder,
     TextEncoder,
     console,
+    setInterval: fn => { intervals.set(++timeId, fn); return timeId; },
+    clearInterval: id => intervals.delete(id),
+    setTimeout: fn => { timeouts.set(++timeId, fn); return timeId; },
+    clearTimeout: id => timeouts.delete(id),
     // Any runtime fetch for SQLite/WASM would fail this smoke test.
     fetch: () => { throw new Error("offline"); },
   });
@@ -85,6 +98,18 @@ function loadPlugin(files = new Map(), folderPaths = [], viewBundle) {
     plugin, commands, notices, files, folders,
     fireReady: () => Promise.all(ready.map(fn => fn())),
     createView: () => views.get("tmd-view")({ app: plugin.app }),
+    poll: () => Promise.all([...intervals.values()].map(callback => callback())),
+    touch: () => { mtime++; },
+    emit: (name, path, oldPath) => {
+      for (const event of events.values()) if (event.name === name) event.callback({ path }, oldPath);
+    },
+    flush: async () => {
+      const queued = [...timeouts.values()];
+      timeouts.clear();
+      await Promise.all(queued.map(callback => callback()));
+    },
+    watched: () => [events.size, intervals.size],
+    reads: () => binaryReads,
   };
 }
 
@@ -495,4 +520,88 @@ test("schedule saves as plugin settings and does not change workouts or SQLite",
   plugin.saveData = async () => { throw new Error("storage"); };
   await assert.rejects(plugin.saveTrainingSchedule({ ...plan, intervalDays: 4 }), /storage/);
   assert.deepEqual(plugin.settings.trainingSchedule, plan);
+});
+
+test("open main.tmd refreshes on SQLite events or metadata changes without remounting", async () => {
+  const SQL = await initSqlJs();
+  const db = new SQL.Database();
+  const asBytes = () => Uint8Array.from(db.export()).buffer;
+  try {
+    db.run(sqlFile("catalog-v1.sql"));
+    db.run(sqlFile("workouts-v2.sql"));
+    const year = new Date().getFullYear();
+    const initial = asBytes();
+    const fixture = loadPlugin(new Map([[mainPath, marker], [catalogPath, initial]]),
+      ["Тренировки"], await bundleForViews());
+    const { plugin, files, folders } = fixture;
+    await plugin.onload();
+    const view = fixture.createView();
+    await view.onLoadFile({ name: "main.tmd", parent: folders[0], path: mainPath });
+    const first = viewState(view);
+    assert.equal(first.props.workouts.length, 0);
+    assert.doesNotMatch(renderToStaticMarkup(first), /Обновить тренировки/);
+    const startReads = fixture.reads();
+    await fixture.poll();
+    assert.equal(fixture.reads(), startReads, "unchanged file is not reopened");
+
+    db.run("INSERT INTO workouts (workout_date, title) VALUES (?, ?)", [year + "-06-01", "Изменение из события"]);
+    const next = asBytes();
+    assert.equal(next.byteLength, initial.byteLength, "metadata can be unchanged");
+    files.set(catalogPath, next);
+    fixture.emit("modify", catalogPath);
+    fixture.emit("modify", catalogPath);
+    await fixture.flush();
+    assert.equal(fixture.reads(), startReads + 1, "burst is debounced");
+    assert.equal(viewState(view).props.workouts[0].title, "Изменение из события");
+    assert.equal(viewState(view).key, first.key, "open settings and accordion stay mounted");
+
+    db.run("UPDATE workouts SET title = 'Изменение из синхронизации'");
+    const synced = asBytes();
+    files.set(catalogPath, synced);
+    fixture.touch();
+    await fixture.poll();
+    assert.equal(viewState(view).props.workouts[0].title, "Изменение из синхронизации");
+
+    files.delete(catalogPath);
+    fixture.emit("delete", catalogPath);
+    await fixture.flush();
+    assert.equal(viewState(view).props.workouts[0].title, "Изменение из синхронизации",
+      "temporarily unavailable files keep last loaded data");
+    assert.match(viewState(view).props.syncError, /Не найден файл/);
+
+    files.set(catalogPath, synced);
+    fixture.emit("create", catalogPath);
+    await fixture.flush();
+    assert.equal(viewState(view).props.syncError, undefined);
+
+    await view.onUnloadFile();
+    assert.deepEqual(fixture.watched(), [0, 0]);
+    const readsOnUnload = fixture.reads();
+    fixture.emit("modify", catalogPath);
+    await fixture.poll();
+    await fixture.flush();
+    assert.equal(fixture.reads(), readsOnUnload, "no reads after leaving main.tmd");
+    assert.equal(files.get(catalogPath), synced);
+  } finally { db.close(); }
+});
+
+test("a missing dashboard database can arrive through sync after the view opens", async () => {
+  const fixture = loadPlugin(new Map([[mainPath, marker]]), ["Тренировки"], await bundleForViews());
+  await fixture.plugin.onload();
+  const view = fixture.createView();
+  await view.onLoadFile({ name: "main.tmd", parent: fixture.folders[0], path: mainPath });
+  assert.match(viewState(view).props.error, /Не найден файл/);
+  const SQL = await initSqlJs();
+  const db = new SQL.Database();
+  try {
+    db.run(sqlFile("catalog-v1.sql"));
+    db.run(sqlFile("workouts-v2.sql"));
+    fixture.files.set(catalogPath, Uint8Array.from(db.export()).buffer);
+    await fixture.poll();
+    assert.equal(viewState(view).props.version, 2);
+    assert.equal(viewState(view).props.workouts.length, 0);
+  } finally {
+    await view.onClose();
+    db.close();
+  }
 });
