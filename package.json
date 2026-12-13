@@ -4,19 +4,21 @@
   "description": "Plugin for editing .tmd workout files with React UI.",
   "main": "dist/main.js",
   "scripts": {
-    "build": "esbuild src/main.ts --bundle --outfile=dist/main.js --platform=node --external:obsidian --define:process.env.NODE_ENV='\"production\"'",
+    "build": "node ./scripts/build.mjs",
     "ci:build": "bash ./scripts/ci-build.sh",
     "version:bump": "node ./scripts/bump-version.mjs",
-    "postbuild": "cp manifest.json dist/manifest.json"
+    "test": "node --test tests/*.cjs"
   },
   "devDependencies": {
     "@types/react": "^18.0.0",
     "@types/react-dom": "^18.0.0",
+    "@types/sql.js": "1.16.1",
     "esbuild": "^0.25.6",
     "typescript": "^5.0.0"
   },
   "dependencies": {
     "react": "^18.0.0",
-    "react-dom": "^18.0.0"
+    "react-dom": "^18.0.0",
+    "sql.js": "1.17.0"
   }
 }

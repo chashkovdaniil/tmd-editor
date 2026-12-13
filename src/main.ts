@@ -1,4 +1,5 @@
 import { App, Notice, Plugin, PluginSettingTab, Setting, TFile, TFolder } from "obsidian";
+import { createSqliteDemo, SQLITE_DEMO_PATH } from "./sqliteDemo";
 import { WorkoutStore } from "./workoutStore";
 import { TmdView, TMD_VIEW_TYPE } from "./TmdView";
 
@@ -26,6 +27,26 @@ export default class TmdPlugin extends Plugin {
     const store = new WorkoutStore(this.app.vault);
     this.registerView(TMD_VIEW_TYPE, leaf => new TmdView(leaf, this, store));
     this.registerExtensions(["tmd"], TMD_VIEW_TYPE);
+
+    let sqliteDemoRunning = false;
+    this.addCommand({
+      id: "create-sqlite-test",
+      name: "Создать тестовую базу SQLite",
+      callback: async () => {
+        if (sqliteDemoRunning) return;
+        sqliteDemoRunning = true;
+        try {
+          const result = await createSqliteDemo(this.app.vault);
+          new Notice(result === "exists"
+            ? `Файл ${SQLITE_DEMO_PATH} уже есть. Он не изменён.`
+            : `${SQLITE_DEMO_PATH}: таблица test_exercises, 2 строки. Запись и чтение проверены.`);
+        } catch (error) {
+          new Notice("Ошибка проверки SQLite: " + String(error));
+        } finally {
+          sqliteDemoRunning = false;
+        }
+      },
+    });
 
     this.registerEvent(this.app.workspace.on("file-menu", (menu, file) => {
       const folder = file instanceof TFolder ? file : file.parent;

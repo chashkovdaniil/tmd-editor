@@ -18,6 +18,17 @@
 
 ---
 
+## SQLite smoke test
+
+Open the Obsidian command palette and select **Создать тестовую базу SQLite**
+under **Training markdown editor**. It creates `TMD-SQLite-test.sqlite` in the
+vault root with the `test_exercises` table and two sample rows, then reads them
+back. It never replaces an existing file. sql.js and its WebAssembly are bundled
+with the plugin, with no external download at runtime. The command does not
+read or change any workout or exercise catalog, and does not enable SQLite as
+workout storage. Run it in a test vault first; if that vault syncs with iCloud,
+the demo file may sync like any other file.
+
 ## Workout files
 
 The editor opens `day.tmd` and reads its exercises from `day.json` in the
