@@ -1,5 +1,6 @@
 import { App, Notice, Plugin, PluginSettingTab, Setting, TFile, TFolder } from "obsidian";
 import { prepareSqliteCatalog } from "./sqliteCatalog";
+import { validTrainingSchedule, type TrainingSchedule } from "./trainingSchedule";
 import { WorkoutStore } from "./workoutStore";
 import { TmdView, TMD_VIEW_TYPE } from "./TmdView";
 
@@ -8,6 +9,7 @@ interface TmdSettings {
   showQuotes: boolean;
   showTimer: boolean;
   showGreeting: boolean;
+  trainingSchedule: TrainingSchedule | null;
 }
 
 const DEFAULT_SETTINGS: TmdSettings = {
@@ -15,6 +17,7 @@ const DEFAULT_SETTINGS: TmdSettings = {
   showQuotes: true,
   showTimer: true,
   showGreeting: true,
+  trainingSchedule: null,
 };
 
 export default class TmdPlugin extends Plugin {
@@ -89,6 +92,19 @@ export default class TmdPlugin extends Plugin {
 
   async loadSettings() {
     this.settings = Object.assign({}, DEFAULT_SETTINGS, await this.loadData());
+    if (!validTrainingSchedule(this.settings.trainingSchedule)) this.settings.trainingSchedule = null;
+  }
+
+  async saveTrainingSchedule(plan: TrainingSchedule) {
+    if (!validTrainingSchedule(plan)) throw new Error("Параметры расписания недействительны.");
+    const previous = this.settings.trainingSchedule;
+    this.settings.trainingSchedule = plan;
+    try {
+      await this.saveSettings();
+    } catch (error) {
+      this.settings.trainingSchedule = previous;
+      throw error;
+    }
   }
 
   async saveSettings() {

@@ -6,6 +6,7 @@ module.exports = {
     files: [
       "./src/components/SqliteDashboard.tsx",
       "./src/components/WorkoutArchive.tsx",
+      "./src/components/TrainingScheduleSettings.tsx",
       "./src/components/shadcn/**/*.tsx",
     ],
   },

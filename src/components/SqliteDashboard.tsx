@@ -2,6 +2,8 @@ import * as React from "react";
 import { ChevronDown, Database, RefreshCw } from "lucide-react";
 import { SQLITE_PREVIEW_LIMIT, type SchemaObject, type WorkoutListRow } from "../sqliteCatalog";
 import { WorkoutArchive } from "./WorkoutArchive";
+import { TrainingScheduleSettings } from "./TrainingScheduleSettings";
+import type { TrainingSchedule } from "../trainingSchedule";
 import { Button } from "./shadcn/button";
 import { Card } from "./shadcn/card";
 import { Accordion, AccordionContent, AccordionItem, AccordionTrigger } from "./shadcn/accordion";
@@ -103,23 +105,28 @@ function SchemaPanel({ path, version, objects }: { path: string; version: number
   );
 }
 
-export function SqliteDashboard({ path, version, objects, workouts, refresh }: {
+export function SqliteDashboard({ path, version, objects, workouts, refresh, schedule, onSaveSchedule }: {
   path: string;
   version: number;
   objects: SchemaObject[];
   workouts: WorkoutListRow[] | null;
   refresh: () => void;
+  schedule: TrainingSchedule | null;
+  onSaveSchedule: (plan: TrainingSchedule) => Promise<void>;
 }) {
+  const [savedSchedule, setSavedSchedule] = React.useState(schedule);
   return (
     <Scope>
       <main className="tmd-w-full tmd-text-foreground tmd-[overflow-wrap:anywhere]">
-        <header className="tmd-mb-2 tmd-flex tmd-flex-wrap tmd-items-center tmd-justify-between tmd-gap-3">
-          <h2 className="tmd-m-0 tmd-text-[22px] tmd-font-bold tmd-leading-tight">Тренировки</h2>
+        <TrainingScheduleSettings schedule={savedSchedule} onSave={async plan => {
+          await onSaveSchedule(plan);
+          setSavedSchedule(plan);
+        }}>
           <Button type="button" size="sm" variant="outline" aria-label="Обновить тренировки" onClick={refresh}>
             <RefreshCw aria-hidden="true" />
             Обновить
           </Button>
-        </header>
+        </TrainingScheduleSettings>
         <SchemaPanel path={path} version={version} objects={objects} />
         <WorkoutArchive workouts={workouts} />
       </main>

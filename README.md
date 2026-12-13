@@ -199,3 +199,16 @@ components vendored under `src/components/shadcn/`. Their theme maps to
 Obsidian's CSS variables in `src/styles/main-shadcn.css`. The build embeds the
 compiled CSS in `main.js`; Tailwind is prefixed and scoped to this view, with
 no Preflight/reset. The existing JSON editor is not affected.
+
+
+### Workout schedule
+
+The gear button in `main.tmd` opens a plan editor. Pick an interval (3 days
+means two full rest days between sessions) or one or more weekdays. The chosen
+start date anchors step 1; in weekday mode the first step occurs on the first
+selected weekday on or after that date. The cycle advances on scheduled dates,
+does not reset on Monday, and does not change based on completion history.
+Reorder, add or delete cycle steps, and select a muscle group and intensity for
+each. Nothing is scheduled until a start date is explicitly saved. The plan
+is saved in Obsidian's plugin settings, separately from workout files and
+SQLite. It does not create calendar events, notifications, or workout records.

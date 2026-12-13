@@ -50,7 +50,9 @@ export class TmdView extends FileView {
           const schema = await readSqliteDashboard(this.app.vault, file);
           if (generation !== this.generation) return;
           ReactDOM.render(
-            <SqliteDashboard key={generation} {...schema} refresh={refresh} />,
+            <SqliteDashboard key={generation} {...schema} refresh={refresh}
+              schedule={this.plugin.settings.trainingSchedule}
+              onSaveSchedule={plan => this.plugin.saveTrainingSchedule(plan)} />,
             this.containerEl.children[1]
           );
           return;

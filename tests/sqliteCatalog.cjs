@@ -472,3 +472,27 @@ test("when there are only earlier workouts, main.tmd opens their latest year and
     assert.equal(files.get(catalogPath), bytes);
   } finally { db.close(); }
 });
+
+test("schedule saves as plugin settings and does not change workouts or SQLite", async () => {
+  const files = new Map([["Тренировки/13.12.26.json", "[]"], [catalogPath, "existing bytes"]]);
+  const { plugin } = loadPlugin(files, ["Тренировки"]);
+  plugin.loadData = async () => ({ showTimer: false });
+  await plugin.onload();
+  assert.equal(plugin.settings.trainingSchedule, null);
+  const plan = {
+    startDate: "2026-12-13", mode: "interval", intervalDays: 3, weekdays: [1, 3, 5],
+    steps: [{ muscle: "back", intensity: "heavy" }],
+  };
+  let saved;
+  plugin.saveData = async value => { saved = structuredClone(value); };
+  await plugin.saveTrainingSchedule(plan);
+  assert.deepEqual(saved.trainingSchedule, plan);
+  assert.equal(saved.showTimer, false);
+  assert.deepEqual([...files], [["Тренировки/13.12.26.json", "[]"], [catalogPath, "existing bytes"]]);
+  plugin.loadData = async () => saved;
+  await plugin.loadSettings();
+  assert.deepEqual(plugin.settings.trainingSchedule, plan);
+  plugin.saveData = async () => { throw new Error("storage"); };
+  await assert.rejects(plugin.saveTrainingSchedule({ ...plan, intervalDays: 4 }), /storage/);
+  assert.deepEqual(plugin.settings.trainingSchedule, plan);
+});
