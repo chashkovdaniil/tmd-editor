@@ -1,4 +1,5 @@
 import * as React from "react";
+import { disclosureUi, tmdUi } from "./tmdUi";
 import type { WorkoutListRow } from "../sqliteCatalog";
 
 const MONTHS = [
@@ -27,14 +28,20 @@ function MonthList({ months, openNewest = false }: { months: Year; openNewest?: 
   return (
     <div>
       {[...months.entries()].sort(([a], [b]) => b - a).map(([month, rows], index) => (
-        <details key={month} open={openNewest && index === 0} style={{ margin: "8px 0" }}>
-          <summary style={{ cursor: "pointer", padding: "8px 0" }}>
-            <strong>{MONTHS[month - 1]}</strong> <small>({rows.length})</small>
+        <details key={month} open={openNewest && index === 0} style={disclosureUi.card}>
+          <summary style={disclosureUi.summary}>
+            <strong>{MONTHS[month - 1]}</strong><small style={disclosureUi.count}>{rows.length}</small>
           </summary>
-          <ul style={{ margin: "0 0 8px", paddingInlineStart: 24 }}>
+          <ul style={{ ...disclosureUi.body, listStyle: "none", margin: 0 }}>
             {rows.map(row => (
-              <li key={row.id} style={{ padding: "6px 0", borderBottom: "1px solid var(--background-modifier-border)" }}>
-                <time dateTime={row.date} style={{ color: "var(--text-muted)" }}>
+              <li key={row.id} style={{
+                ...tmdUi.tableCell,
+                display: "grid",
+                gridTemplateColumns: "max-content minmax(0, 1fr)",
+                alignItems: "baseline",
+                columnGap: 12,
+              }}>
+                <time dateTime={row.date} style={{ ...disclosureUi.muted, fontVariantNumeric: "tabular-nums" }}>
                   {row.date.slice(8, 10)}.{row.date.slice(5, 7)}
                 </time>{" "}
                 <span>{row.title || "Тренировка"}</span>
@@ -48,7 +55,7 @@ function MonthList({ months, openNewest = false }: { months: Year; openNewest?: 
 }
 
 export function WorkoutArchive({ workouts }: { workouts: WorkoutListRow[] | null }) {
-  if (workouts === null) return <p>Для списка тренировок нужна схема SQLite v2 или новее.</p>;
+  if (workouts === null) return <p style={tmdUi.note}>Для списка тренировок нужна схема SQLite v2 или новее.</p>;
 
   const currentYear = new Date().getFullYear();
   const years = groupByYear(workouts);
@@ -57,20 +64,20 @@ export function WorkoutArchive({ workouts }: { workouts: WorkoutListRow[] | null
   return (
     <>
       {current ? (
-        <section aria-label="Тренировки этого года" style={{ marginTop: 16 }}>
+        <section aria-label="Тренировки этого года">
           <MonthList months={current} openNewest />
         </section>
-      ) : workouts.length === 0 && <p>В SQLite пока нет тренировок.</p>}
+      ) : workouts.length === 0 && <p style={tmdUi.note}>В SQLite пока нет тренировок.</p>}
       {history.length > 0 && (
         <section>
-          <h3>Архив по годам</h3>
+          <h3 style={{ ...tmdUi.overline, margin: "20px 0 8px" }}>Архив по годам</h3>
           {history.map(([year, months]) => (
-            <details key={year} style={{ margin: "8px 0" }}>
-              <summary style={{ cursor: "pointer", padding: "8px 0" }}>
-                <strong>{year}</strong>{" "}
-                <small>({[...months.values()].reduce((sum, rows) => sum + rows.length, 0)})</small>
+            <details key={year} style={disclosureUi.card}>
+              <summary style={disclosureUi.summary}>
+                <strong>{year}</strong>
+                <small style={disclosureUi.count}>{[...months.values()].reduce((sum, rows) => sum + rows.length, 0)}</small>
               </summary>
-              <div style={{ paddingInlineStart: 16 }}><MonthList months={months} /></div>
+              <div style={disclosureUi.body}><MonthList months={months} /></div>
             </details>
           ))}
         </section>

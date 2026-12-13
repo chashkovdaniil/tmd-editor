@@ -1,7 +1,7 @@
 import { FileView, Notice, TFile, WorkspaceLeaf } from "obsidian";
 import * as React from "react";
 import * as ReactDOM from "react-dom";
-import { SqliteDashboard } from "./components/SqliteDashboard";
+import { SqliteDashboard, SqliteDashboardError } from "./components/SqliteDashboard";
 import { isSqliteDashboardCandidate, isSqliteDashboardMarker, readSqliteDashboard } from "./sqliteCatalog";
 import { TmdEditor } from "./components/TmdEditor";
 import { loadExerciseCatalog } from "./exerciseCatalog";
@@ -58,11 +58,7 @@ export class TmdView extends FileView {
       } catch (error) {
         if (generation !== this.generation) return;
         ReactDOM.render(
-          <section style={{ padding: 20 }}>
-            <h2>Обзор SQLite</h2>
-            <p role="status">Не удалось открыть базу: {String(error)}</p>
-            <button type="button" onClick={refresh}>Повторить</button>
-          </section>,
+          <SqliteDashboardError error={String(error)} refresh={refresh} />,
           this.containerEl.children[1]
         );
         return;
