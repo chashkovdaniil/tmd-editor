@@ -1,7 +1,11 @@
 import * as React from "react";
-import { setIcon, type IconName } from "obsidian";
-import type { WorkoutDetails } from "../sqliteCatalog";
-import { exerciseDraft, makeSetDraft, prepareSetChanges, type ExerciseDraft, type SetChanges, type SetDraft, type WorkoutSetDraft } from "../workoutSetDraft";
+import { Notice, setIcon, type IconName } from "obsidian";
+import { WorkoutAutosave, type WorkoutDraft, type SaveWorkout } from "../workoutAutosave";
+import { WorkoutMetadataDialog } from "./WorkoutMetadataDialog";
+import { previousSetHint, intensityHints } from "../weightHints";
+import { parseWorkoutTitle, type Intensity } from "../trainingSchedule";
+import type { Exercise, PreviousSets, Group, WorkoutDetails } from "../sqliteCatalog";
+import { templateDraft, exerciseDraft, makeSetDraft, type ExerciseDraft, type SetDraft } from "../workoutSetDraft";
 import { Alert, AlertDescription } from "./shadcn/alert";
 import { Button } from "./shadcn/button";
 import { Empty, EmptyHeader, EmptyTitle } from "./shadcn/empty";
@@ -37,13 +41,21 @@ function SetButton({ icon, title, action, disabled, danger }: {
   );
 }
 
-function ExerciseTable({ exercise, sets, change, disabled }: {
+function ExerciseTable({ exercise, sets, change, disabled, item, intensity, previous, offset }: {
+  item?: Exercise; intensity: Intensity | ""; previous?: PreviousSets[number]; offset: number;
   exercise: ExerciseDraft; sets: SetDraft[]; change: (sets: SetDraft[]) => void; disabled?: boolean;
 }) {
+  const max = item?.oneRepMax;
+  const model = max && max > 0 && intensity ? intensityHints(exercise.name, max, intensity, "") : undefined;
   if (!sets.length) return <DetailsEmpty>Пока нет подходов.</DetailsEmpty>;
 
+  const hasHistory = !model && previous?.some(row => sets.some(set =>
+    row.position === offset + set.position && (!set.reps || (!set.weight && row.weightKg !== null))));
   return (
     <div style={tmdUi.tableWrap}>
+      {(model || hasHistory) && <div className="tmd-mb-2 tmd-text-xs tmd-text-muted-foreground">
+        {model ? model.source : intensity === "light" ? "Из прошлой лёгкой тренировки" : "Из прошлой тяжёлой тренировки"}
+      </div>}
       <Table aria-label={`Подходы: ${exercise.name}`} className="tmd-tabular-nums" style={tmdUi.table}>
         <TableHeader>
           <TableRow className="tmd-border-0 hover:tmd-bg-transparent">
@@ -55,6 +67,10 @@ function ExerciseTable({ exercise, sets, change, disabled }: {
         </TableHeader>
         <TableBody>
           {sets.map((set, i) => {
+            const prior = previous?.find(row => row.position === offset + set.position);
+            const hints = model && max && intensity
+              ? intensityHints(exercise.name, max, intensity, set.weight)
+              : previousSetHint(prior);
             const borderBottom = i === sets.length - 1 ? "none" : workoutUi.setNumberCell.borderBottom;
             const cell = { ...tmdUi.tableCell, borderBottom };
             const replace = (fields: Partial<Pick<SetDraft, "weight" | "reps">>) =>
@@ -64,10 +80,12 @@ function ExerciseTable({ exercise, sets, change, disabled }: {
                 <th scope="row" style={{ ...workoutUi.setNumberCell, borderBottom }}>{set.position}</th>
                 {(["weight", "reps"] as const).map(field => (
                   <TableCell key={field} style={cell}>
-                    <Input value={set[field]} inputMode={field === "weight" ? "decimal" : "numeric"}
+                    <Input placeholder={hints[field]} title={hints.source} value={set[field]} inputMode={field === "weight" ? "decimal" : "numeric"}
                       aria-label={`${field === "weight" ? "Вес" : "Повторы"}, подход ${set.position}`}
                       disabled={disabled} onChange={event => replace({ [field]: event.currentTarget.value })}
-                      className="tmd-h-auto tmd-min-w-0" style={workoutUi.tableInput} />
+                      className="tmd-h-auto tmd-min-w-0" style={hints[field] ? {
+                        ...workoutUi.tableInput, paddingInline: 5, minWidth: `calc(${hints[field].length}ch + 14px)`,
+                      } : workoutUi.tableInput} />
                   </TableCell>
                 ))}
                 <TableCell style={{ width: 1, padding: "6px 8px", borderBottom }}>
@@ -92,35 +110,156 @@ function ExerciseTable({ exercise, sets, change, disabled }: {
   );
 }
 
-export function WorkoutPage({ workout, date, title, onBack, onSaveSets, loadCatalog, children }: React.PropsWithChildren<{
-  workout?: WorkoutDetails; date?: string; title: string; onBack: () => void;
-  onSaveSets: (baseline: WorkoutDetails, changes: SetChanges, exercises?: ExerciseDraft[]) => Promise<void>;
+function DeleteWorkoutDialog({ workout, busy, onCancel, onConfirm }: {
+  workout: WorkoutDetails; busy: boolean; onCancel: () => void; onConfirm: () => void;
+}) {
+  const ref = React.useRef<HTMLDialogElement>(null);
+  const titleId = React.useId();
+  React.useEffect(() => {
+    const dialog = ref.current;
+    dialog?.showModal();
+    return () => { if (dialog?.open) dialog.close(); };
+  }, []);
+  return (
+    <dialog ref={ref} aria-labelledby={titleId}
+      className="tmd-exercise-dialog tmd-w-[calc(100%-24px)] tmd-max-w-[420px] tmd-rounded-xl tmd-bg-background tmd-p-5 tmd-text-foreground"
+      onCancel={event => { event.preventDefault(); if (!busy) onCancel(); }}>
+      <h3 id={titleId} className="tmd-m-0 tmd-text-lg tmd-font-semibold">Удалить тренировку?</h3>
+      <p className="tmd-my-3 tmd-text-sm">{workout.date.split("-").reverse().join(".")} · {workout.title || "Тренировка"}</p>
+      <p className="tmd-mb-5 tmd-text-sm tmd-text-muted-foreground">Все подходы этой тренировки будут удалены без возможности восстановления.</p>
+      <div className="tmd-flex tmd-justify-end tmd-gap-2">
+        <Button type="button" variant="outline" autoFocus disabled={busy} onClick={onCancel}>Отмена</Button>
+        <Button type="button" variant="destructive" disabled={busy} onClick={onConfirm}>{busy ? "Удаляю…" : "Удалить"}</Button>
+      </div>
+    </dialog>
+  );
+}
+
+export type LoadPreviousSets = (date: string, intensity: Intensity, id: number) => Promise<PreviousSets>;
+
+function usePreviousSets(load: LoadPreviousSets, date: string | undefined, intensity: Intensity | "", id?: number) {
+  const [snapshot, setSnapshot] = React.useState<{ key: string; sets: PreviousSets }>();
+  const key = [date, intensity, id].join("/");
+  React.useEffect(() => {
+    if (!date || !intensity || id === undefined) return;
+    let active = true;
+    load(date, intensity, id).then(sets => {
+      if (active) setSnapshot({ key, sets });
+    }).catch(error => {
+      if (active) console.warn("[TMD] Не удалось загрузить прошлые подходы", error);
+    });
+    return () => { active = false; };
+  }, [date, intensity, id, key, load]);
+  return snapshot?.key === key ? snapshot.sets : undefined;
+}
+
+export function WorkoutPage({ catalog, loadPreviousSets, workoutFlush, workout, template, onDelete, groups, date, title, onBack, onSaveSets, onSaved, loadCatalog, children }: React.PropsWithChildren<{
+  catalog: Exercise[]; loadPreviousSets: LoadPreviousSets;
+  workoutFlush: { current?: () => Promise<void> };
+  template?: WorkoutDetails; onDelete: (baseline: WorkoutDetails) => Promise<void>;
+  groups: Group[]; workout?: WorkoutDetails; date?: string; title: string; onBack: () => void;
+  onSaveSets: SaveWorkout; onSaved: (workout: WorkoutDetails) => void;
   loadCatalog: () => Promise<CatalogExercise[]>;
 }>) {
-  const [draft, setDraft] = React.useState<{ baseline: WorkoutDetails; rows: WorkoutSetDraft; exercises: ExerciseDraft[] } | null>(null);
+  const [deleting, setDeleting] = React.useState<WorkoutDetails | null>(null);
+  const [seed] = React.useState(() => template && workout?.id === 0 ? templateDraft(template) : null);
+  const [draft, setDraft] = React.useState<WorkoutDraft | null>(
+    () => seed && workout ? { baseline: workout, rows: seed.rows, exercises: seed.exercises } : null,
+  );
+  const [editing, setEditing] = React.useState<WorkoutDetails | null>(null);
   const [dialog, setDialog] = React.useState<ExerciseDialogAction | null>(null);
   const [saving, setSaving] = React.useState(false);
   const [error, setError] = React.useState("");
-  const draftId = React.useRef(0);
-  const shown = draft?.baseline ?? workout;
+  const draftId = React.useRef(seed?.lastId ?? 0);
+  const shown = draft?.baseline ?? editing ?? workout;
+  const metadata = draft?.metadata;
+  const displayDate = metadata?.date ?? shown?.date ?? date;
+  const displayTitle = metadata ? metadata.title : shown ? shown.title : title;
   const initial = React.useMemo(() => shown ? makeSetDraft(shown) : {}, [shown]);
   const rows = draft?.rows ?? initial;
   const initialExercises = React.useMemo(() => shown ? exerciseDraft(shown) : [], [shown]);
   const exercises = draft?.exercises ?? initialExercises;
-  const exerciseEdits = JSON.stringify(initialExercises) !== JSON.stringify(exercises);
+  const intensity = parseWorkoutTitle(displayTitle ?? null, []).intensity;
+  const previous = usePreviousSets(loadPreviousSets, displayDate, intensity, shown?.id);
+  const byName = React.useMemo(() => new Map(catalog.map(item => [item.name, item])), [catalog]);
+  const offsets = new Map<number, number>();
   const structural = exercises.length !== initialExercises.length || exercises.some((item, index) => item.id !== initialExercises[index]?.id);
-  const dirty = draft !== null && (exerciseEdits || JSON.stringify(initial) !== JSON.stringify(rows));
+  const page = React.useRef<HTMLDivElement>(null);
+  const mounted = React.useRef(true);
+  const latest = React.useRef<WorkoutDetails>();
+  const [autosave] = React.useState(() => new WorkoutAutosave(onSaveSets, current => {
+    latest.current = current.baseline;
+    if (!mounted.current) return;
+    setDraft(current);
+    setError("");
+    onSaved(current.baseline);
+  }, reportError));
+
+  function reportError(reason: unknown) {
+    const message = "Не удалось сохранить тренировку. " + (reason instanceof Error ? reason.message : String(reason));
+    if (mounted.current) setError(message);
+    else new Notice(message);
+  }
+
+  React.useEffect(() => {
+    const doc = page.current?.ownerDocument;
+    mounted.current = true;
+    const flushOnUnload = async () => {
+      try { await autosave.flush(); }
+      catch (reason) { reportError(reason); throw reason; }
+    };
+    workoutFlush.current = flushOnUnload;
+    const flush = () => { void autosave.flush().catch(reportError); };
+    const hidden = () => { if (doc?.hidden) flush(); };
+    doc?.addEventListener("visibilitychange", hidden);
+    doc?.defaultView?.addEventListener("pagehide", flush);
+    return () => {
+      if (workoutFlush.current === flushOnUnload) delete workoutFlush.current;
+      mounted.current = false;
+      doc?.removeEventListener("visibilitychange", hidden);
+      doc?.defaultView?.removeEventListener("pagehide", flush);
+      flush();
+    };
+  }, [autosave, workoutFlush]);
+
+  // A dashboard refresh may echo our own write. Preserve text and focus in
+  // that case; accept an external revision only outside pending edits.
+  React.useEffect(() => {
+    if (autosave.busy || editing || dialog || deleting || workout?.id === 0) return;
+    if (JSON.stringify(latest.current) !== JSON.stringify(workout)) {
+      latest.current = workout;
+      setDraft(null);
+    }
+  }, [workout, autosave, editing, dialog, deleting]);
+
+  function edit(next: WorkoutDraft) {
+    setError("");
+    setDraft(next);
+    autosave.edit(next);
+  }
+
+  async function leave(remove = false) {
+    if (saving) return;
+    setSaving(true);
+    try {
+      await autosave.flush();
+      if (remove) setDeleting(latest.current ?? shown ?? null);
+      else onBack();
+    } catch (reason) {
+      reportError(reason);
+    } finally {
+      if (mounted.current) setSaving(false);
+    }
+  }
 
   function change(exerciseId: number, sets: SetDraft[]) {
     if (!shown || saving) return;
-    setError("");
-    setDraft({ baseline: shown, rows: { ...rows, [exerciseId]: sets }, exercises });
+    edit({ baseline: shown, metadata, rows: { ...rows, [exerciseId]: sets }, exercises });
   }
 
   function applyExercise(value: string) {
     if (!shown || !dialog || saving) return;
     setDialog(null);
-    setError("");
     const nextRows = { ...rows };
     let nextExercises: ExerciseDraft[];
     if (dialog.kind === "add") {
@@ -139,39 +278,56 @@ export function WorkoutPage({ workout, date, title, onBack, onSaveSets, loadCata
           ? { ...item, notes: value || null } : { ...item, name: value });
       }
     }
-    setDraft({ baseline: shown, rows: nextRows, exercises: nextExercises });
+    edit({ baseline: shown, metadata, rows: nextRows, exercises: nextExercises });
   }
 
-  async function save() {
-    if (!draft || !dirty || saving) return;
-    setError("");
+  async function removeWorkout() {
+    if (!deleting || saving) return;
+    setSaving(true);
     try {
-      const changes = prepareSetChanges(draft.baseline, draft.rows, draft.exercises);
-      setSaving(true);
-      await onSaveSets(draft.baseline, changes, exerciseEdits ? draft.exercises : undefined);
-      setDraft(null);
+      await onDelete(deleting);
     } catch (reason) {
       setError(reason instanceof Error ? reason.message : String(reason));
-    } finally { setSaving(false); }
+      setDeleting(null);
+      setSaving(false);
+    }
   }
 
   return (
-    <div style={tmdUi.page}>
+    <div ref={page} style={tmdUi.page}>
       <header className="tmd-page-topbar tmd-mb-3 tmd-flex tmd-min-w-0 tmd-items-center tmd-gap-2.5 tmd-bg-background">
         <Button type="button" size="icon" variant="ghost" aria-label="Назад к списку тренировок"
           title="Назад к списку тренировок" className="tmd-shrink-0" disabled={saving}
-          onClick={() => dirty ? setError("Сохрани или отмени изменения перед выходом.") : onBack()}>
+          onClick={() => void leave()}>
           <DetailsIcon name="arrow-left" />
         </Button>
-        {date && (
-          <time dateTime={date} className="tmd-shrink-0 tmd-text-sm tmd-tabular-nums tmd-text-muted-foreground">
-            {date.split("-").reverse().join(".")}
+        {displayDate && (
+          <time dateTime={displayDate} className="tmd-shrink-0 tmd-text-sm tmd-tabular-nums tmd-text-muted-foreground">
+            {displayDate.split("-").reverse().join(".")}
           </time>
         )}
-        <h2 tabIndex={-1} className="tmd-m-0 tmd-min-w-0 tmd-text-lg tmd-font-semibold tmd-leading-tight">
-          {title}
+        <h2 tabIndex={-1} className="tmd-m-0 tmd-min-w-0 tmd-flex-1 tmd-text-lg tmd-font-semibold tmd-leading-tight">
+          {displayTitle || "Тренировка"}
         </h2>
+        {shown && <Button type="button" size="icon" variant="outline" className="tmd-shrink-0"
+          title="Изменить тренировку" aria-label="Изменить тренировку" disabled={saving}
+          onClick={() => setEditing(shown)}>
+          <DetailsIcon name="pencil" />
+        </Button>}
+        {shown && shown.id > 0 && <Button type="button" size="icon" variant="outline"
+          className="tmd-shrink-0 tmd-text-destructive" title="Удалить тренировку" aria-label="Удалить тренировку"
+          disabled={saving} onClick={() => void leave(true)}>
+          <DetailsIcon name="trash-2" />
+        </Button>}
       </header>
+      {deleting && <DeleteWorkoutDialog workout={deleting} busy={saving}
+        onCancel={() => setDeleting(null)} onConfirm={() => void removeWorkout()} />}
+      {editing && <WorkoutMetadataDialog initial={metadata ?? editing} groups={groups}
+        onClose={() => setEditing(null)}
+        onApply={next => {
+          setEditing(null);
+          edit({ baseline: shown ?? editing, rows, exercises, metadata: next });
+        }} />}
       {children}
       {shown?.notes && <div style={{ ...tmdUi.note, whiteSpace: "pre-wrap" }}>{shown.notes}</div>}
       {shown && !exercises.length && (
@@ -180,6 +336,9 @@ export function WorkoutPage({ workout, date, title, onBack, onSaveSets, loadCata
       )}
       {shown && exercises.map((exercise, index) => {
         const sets = rows[exercise.id] ?? [];
+        const item = byName.get(exercise.name);
+        const offset = item ? offsets.get(item.id) ?? 0 : 0;
+        if (item && sets.length) offsets.set(item.id, offset + sets[sets.length - 1].position);
         return (
           <React.Fragment key={exercise.id}>
             <WorkoutExerciseCard position={structural ? index + 1 : shown.exercises[index].position}
@@ -193,7 +352,8 @@ export function WorkoutPage({ workout, date, title, onBack, onSaveSets, loadCata
                     disabled={saving} action={() => setDialog({ kind: "remove", exercise })} />
                 </div>
               )}>
-              <ExerciseTable exercise={exercise} sets={sets} change={next => change(exercise.id, next)} disabled={saving} />
+              <ExerciseTable exercise={exercise} sets={sets} item={item} intensity={intensity}
+                previous={item && previous?.[item.id]} offset={offset} change={next => change(exercise.id, next)} disabled={saving} />
               <div className="tmd-mt-3.5">
                 <AddSetButton disabled={saving} onClick={() => change(exercise.id, [
                   ...sets, { id: --draftId.current, position: (sets[sets.length - 1]?.position ?? 0) + 1, weight: "", reps: "" },
@@ -210,13 +370,19 @@ export function WorkoutPage({ workout, date, title, onBack, onSaveSets, loadCata
       {dialog && (
         <WorkoutExerciseDialog action={dialog} loadCatalog={loadCatalog} onClose={() => setDialog(null)} onConfirm={applyExercise} />
       )}
-      {(dirty || error) && (
+      {error && (
         <footer className="tmd-sticky tmd-bottom-0 tmd-z-[3] tmd-rounded-md tmd-bg-background tmd-py-2">
-          {error && <Alert role="alert" variant="destructive" className="tmd-mb-2"><AlertDescription>{error}</AlertDescription></Alert>}
-          {dirty && <div className="tmd-flex tmd-flex-wrap tmd-justify-end tmd-gap-2">
-            <Button type="button" variant="outline" disabled={saving}
-              onClick={() => { setDraft(null); setError(""); }}>Отменить</Button>
-            <Button type="button" disabled={saving} onClick={() => void save()}>{saving ? "Сохраняю…" : exerciseEdits ? "Сохранить тренировку" : "Сохранить подходы"}</Button>
+          <Alert role="alert" variant="destructive"><AlertDescription>{error}</AlertDescription></Alert>
+          {autosave.busy && <div className="tmd-flex tmd-justify-end tmd-gap-2 tmd-mt-2">
+            <Button type="button" variant="outline" disabled={saving} onClick={() => {
+              autosave.discard();
+              setDraft(null);
+              setError("");
+            }}>Сбросить правки</Button>
+            <Button type="button" disabled={saving} onClick={() => {
+              setError("");
+              void autosave.flush().catch(reportError);
+            }}>Повторить</Button>
           </div>}
         </footer>
       )}

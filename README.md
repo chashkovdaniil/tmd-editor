@@ -73,14 +73,38 @@ weight and repetitions in place, or use the set controls to add, copy the
 previous set, clear both fields, clear repetitions only, or delete. Each
 exercise card supports notes, a name change for this workout, and removal from
 this workout. **+ Упражнение** inserts after that card and uses the SQLite
-catalog; a new name is added to the catalog on save. This screen currently
-opens existing SQLite workouts; it does not create new workout records.
+catalog; a new name is added to the catalog on save. Use **Начать тренировку** to start a draft for the current local date.
+If a workout is scheduled for today, its muscle group and intensity supply
+the title. The most recent matching workout supplies exercises, set order
+and weights, with blank repetitions. When no workout matches or today is
+a rest day, the editor starts with an empty list. Opening the template alone
+does not create a database record. The trash button on a saved workout asks for confirmation before
+removing that workout and its sets from SQLite. The catalog stays intact.
 
-SQLite editing requires schema v2. Edits are drafts until you choose
-**Сохранить подходы** or **Сохранить тренировку**. The plugin checks for
-observable file conflicts before writing, but this is not multi-device merging.
-Back inside the workout screen guards unsaved edits; save or cancel before
-switching files or closing the Obsidian view.
+The pencil in the workout header edits its date, muscle group, intensity and
+optional name. **Готово** applies the changes and schedules an automatic save. The group and intensity are
+part of the display title, so changing one workout leaves the schedule and
+catalog entries intact.
+
+The library icon next to schedule settings opens **Упражнения** and **Группы**.
+Use **+** to add a catalog entry, or select a row to open its details. Rename a
+group with the pencil button. Adding an exercise from a group preselects it.
+Editing an exercise changes its catalog name, group and optional 1RM in kg.
+Existing workouts keep their links to the same IDs.
+
+The exercise chart shows the maximum recorded weight or repetitions per set
+for up to 12 recent workouts with that metric. Select a point to see its date
+and value. Axis labels show the range without selecting a point. Both history
+and charts require at least two sets with positive reps for the same exercise
+in one workout. Single sets and weight-only rows remain
+editable and can carry over into a planned workout.
+The catalog and history on this screen use SQLite only.
+
+SQLite editing requires schema v2. Workout and set edits save automatically
+after 450 ms of inactivity. Going back waits for pending writes. The editor
+also requests a flush on backgrounding and when unloading the file. If input
+is invalid or the database changed externally, correct the draft, retry, or
+discard pending edits. Conflict checks do not merge changes across devices.
 
 The separate schedule screen supports either an interval with a configurable
 number of rest days, or selected weekdays, and a configurable cycle of muscle
@@ -91,6 +115,22 @@ new workouts.
 **No migration or cutover.** Normal workout files and the existing exercise
 picker still use their JSON code paths. The plugin does not import historical JSON into SQLite. Populate it separately.
 With iCloud, edit from one device at a time and allow sync to complete.
+
+### SQLite set hints
+
+For light and heavy workouts, empty fields show placeholders only. Without a
+positive 1RM, the editor uses the most recent earlier workout of the same
+intensity with at least two completed sets for that exercise. Set positions
+are matched without shifting gaps. A missing weight stays blank.
+
+With 1RM, the weight range is 55–65% for light and 75–85% for heavy.
+The repetition estimate interpolates the mean repetitions to failure at
+5 percentage point intervals in [Nuzzo et al., figures 2–4](https://doi.org/10.1007/s40279-023-01937-7).
+The model uses separate tables for Жим лёжа and Жим ногами. It rounds
+the estimate and subtracts a chosen reserve of three reps for light days or
+two for heavy days. These are adjustable training assumptions in the code,
+not an individual measurement. Estimates are for a fresh set. The editor
+does not extrapolate beyond 50–95% or show nonpositive targets.
 
 ## Workout files
 

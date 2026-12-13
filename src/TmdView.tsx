@@ -2,7 +2,7 @@ import { FileView, Notice, TFile, WorkspaceLeaf } from "obsidian";
 import * as React from "react";
 import * as ReactDOM from "react-dom";
 import { SqliteDashboard, SqliteDashboardError } from "./components/SqliteDashboard";
-import { isSqliteDashboardCandidate, isSqliteDashboardMarker, readSqliteDashboard, readSqliteExercises, readWorkoutDetails, saveWorkoutSets, sqliteDashboardPath } from "./sqliteCatalog";
+import { readPreviousSets, deleteWorkout, readExerciseHistory, saveCatalogItem, isSqliteDashboardCandidate, isSqliteDashboardMarker, readSqliteDashboard, readSqliteExercises, readWorkoutDetails, saveWorkoutSets, sqliteDashboardPath } from "./sqliteCatalog";
 import { watchSqliteDashboard } from "./sqliteDashboardWatch";
 import { TmdEditor } from "./components/TmdEditor";
 import { loadExerciseCatalog } from "./exerciseCatalog";
@@ -14,6 +14,7 @@ export const TMD_VIEW_TYPE = "tmd-view";
 
 export class TmdView extends FileView {
   private generation = 0;
+  private workoutFlush: { current?: () => Promise<void> } = {};
   private stopDashboard?: () => void;
 
   constructor(leaf: WorkspaceLeaf, private plugin: TmdPlugin, private store: WorkoutStore) {
@@ -116,15 +117,20 @@ export class TmdView extends FileView {
     let snapshot: Awaited<ReturnType<typeof readSqliteDashboard>> | undefined;
 
     const loadCatalog = () => readSqliteExercises(vault, file);
+    const loadPreviousSets = (date: string, intensity: "light" | "heavy", id: number) =>
+      readPreviousSets(vault, file, date, intensity, id);
+    const loadHistory = (id: number) => readExerciseHistory(vault, file, id);
     const loadWorkout = (id: number) => readWorkoutDetails(vault, file, id);
 
     const paint = (syncError?: string) => {
       if (generation !== this.generation) return;
       ReactDOM.render(
         snapshot ? (
-          <SqliteDashboard key={generation} {...snapshot} syncError={syncError} loadWorkout={loadWorkout}
-            loadCatalog={loadCatalog}
-            onSaveSets={(baseline, changes, exercises) => saveWorkoutSets(vault, file, baseline, changes, exercises)}
+          <SqliteDashboard workoutFlush={this.workoutFlush} key={generation} {...snapshot} syncError={syncError} loadWorkout={loadWorkout}
+            loadCatalog={loadCatalog} loadPreviousSets={loadPreviousSets} loadHistory={loadHistory}
+            onSaveCatalogItem={(baseline, next) => saveCatalogItem(vault, file, baseline, next)}
+            onDeleteWorkout={baseline => deleteWorkout(vault, file, baseline)}
+            onSaveSets={(baseline, changes, exercises, metadata) => saveWorkoutSets(vault, file, baseline, changes, exercises, metadata)}
             schedule={this.plugin.settings.trainingSchedule}
             onSaveSchedule={plan => this.plugin.saveTrainingSchedule(plan)} />
         ) : <SqliteDashboardError error={syncError ?? ""} />,
@@ -158,11 +164,14 @@ export class TmdView extends FileView {
   async onUnloadFile() {
     this.generation++;
     this.clearDashboard();
+    await this.workoutFlush.current?.();
   }
 
   async onClose() {
-    this.generation++;
-    this.clearDashboard();
-    ReactDOM.unmountComponentAtNode(this.containerEl.children[1]);
+    try {
+      await this.onUnloadFile();
+    } finally {
+      ReactDOM.unmountComponentAtNode(this.containerEl.children[1]);
+    }
   }
 }

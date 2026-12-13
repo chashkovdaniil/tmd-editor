@@ -44,3 +44,18 @@ export function prepareSetChanges(workout: WorkoutDetails, draft: WorkoutSetDraf
     }) }];
   });
 }
+
+// Temporary IDs belong to the draft only. Do not copy completed repetitions,
+// comments or additional metrics from the previous session.
+export function templateDraft(source: WorkoutDetails) {
+  const rows: WorkoutSetDraft = {};
+  let id = 0;
+  const exercises: ExerciseDraft[] = source.exercises.map(exercise => {
+    const exerciseId = --id;
+    rows[exerciseId] = exercise.sets.map((set, index) => ({
+      id: --id, position: index + 1, weight: set.weightKg?.toString() ?? "", reps: "",
+    }));
+    return { id: exerciseId, name: exercise.name, notes: null };
+  });
+  return { rows, exercises, lastId: id };
+}
