@@ -199,7 +199,9 @@ Feel free to send your suggestions and feedback — the plugin is actively devel
 ### SQLite screen components
 
 `main.tmd` uses the shadcn/ui New York registry Accordion, Collapsible, Card, Button, Badge, Table, Input, Select, Breadcrumb and Separator
-components vendored under `src/components/shadcn/`. Their theme maps to
+components vendored under `src/components/shadcn/`. It also uses ToggleGroup
+for schedule choices, Label for inputs, Item for list rows, and Alert / Empty
+for status and empty states. Their theme maps to
 Obsidian's CSS variables in `src/styles/main-shadcn.css`. The build embeds the
 compiled CSS in `main.js`; Tailwind is prefixed and scoped to this view, with
 no Preflight/reset. The existing JSON editor is not affected.

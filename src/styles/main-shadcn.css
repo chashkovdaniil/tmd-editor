@@ -31,6 +31,8 @@
 .tmd-shadcn [data-slot="card"],
 .tmd-shadcn [data-slot="badge"],
 .tmd-shadcn [data-slot="input"],
+.tmd-shadcn [data-slot="alert"],
+.tmd-shadcn [data-slot="toggle-group-item"],
 .tmd-shadcn [data-slot="select-trigger"],
 .tmd-shadcn [data-slot="select-content"],
 .tmd-shadcn [data-slot="button"] {
@@ -39,6 +41,12 @@
   border-color: var(--tmd-border);
 }
 .tmd-shadcn [data-slot="select-trigger"] { box-shadow: none; }
+.tmd-shadcn [data-slot="toggle-group-item"] {
+  cursor: pointer;
+  box-shadow: none;
+  user-select: none;
+  -webkit-tap-highlight-color: transparent;
+}
 .tmd-shadcn [data-slot="button"] {
   cursor: pointer;
   border-width: 0;

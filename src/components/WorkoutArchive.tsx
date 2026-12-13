@@ -1,7 +1,9 @@
 import * as React from "react";
 import type { WorkoutListRow } from "../sqliteCatalog";
 import { Badge } from "./shadcn/badge";
-import { Card } from "./shadcn/card";
+import { Item, ItemContent, ItemMedia, ItemTitle } from "./shadcn/item";
+import { Empty, EmptyHeader, EmptyTitle } from "./shadcn/empty";
+import { Alert, AlertDescription } from "./shadcn/alert";
 import { Accordion, AccordionContent, AccordionItem, AccordionTrigger } from "./shadcn/accordion";
 
 const MONTHS = [
@@ -46,12 +48,16 @@ function MonthList({ months, openNewest = false }: { months: Year; openNewest?: 
           <AccordionContent className="tmd-pb-2">
             <ul className="tmd-m-0 tmd-list-none tmd-px-2 tmd-py-0">
               {rows.map(row => (
-                <li key={row.id} className="tmd-grid tmd-grid-cols-[max-content_minmax(0,1fr)] tmd-items-baseline tmd-gap-3 tmd-py-2">
-                  <time dateTime={row.date} className="tmd-tabular-nums tmd-text-muted-foreground">
-                    {row.date.slice(8, 10)}.{row.date.slice(5, 7)}
-                  </time>{" "}
-                  <span>{row.title || "Тренировка"}</span>
-                </li>
+                <Item key={row.id} asChild size="sm" className="tmd-border-0 tmd-px-0 tmd-py-2">
+                  <li>
+                    <ItemMedia className="tmd-min-w-[3rem] tmd-justify-start tmd-tabular-nums tmd-text-muted-foreground">
+                      <time dateTime={row.date}>{row.date.slice(8, 10)}.{row.date.slice(5, 7)}</time>
+                    </ItemMedia>
+                    <ItemContent className="tmd-min-w-0">
+                      <ItemTitle className="tmd-font-normal">{row.title || "Тренировка"}</ItemTitle>
+                    </ItemContent>
+                  </li>
+                </Item>
               ))}
             </ul>
           </AccordionContent>
@@ -61,12 +67,10 @@ function MonthList({ months, openNewest = false }: { months: Year; openNewest?: 
   );
 }
 
-function EmptyMessage({ children }: React.PropsWithChildren) {
-  return <Card className="tmd-p-4 tmd-text-sm tmd-text-muted-foreground tmd-shadow-none">{children}</Card>;
-}
-
 export function WorkoutArchive({ workouts }: { workouts: WorkoutListRow[] | null }) {
-  if (workouts === null) return <EmptyMessage>Для списка тренировок нужна схема SQLite v2 или новее.</EmptyMessage>;
+  if (workouts === null) return (
+    <Alert role="status"><AlertDescription>Для списка тренировок нужна схема SQLite v2 или новее.</AlertDescription></Alert>
+  );
 
   const currentYear = new Date().getFullYear();
   const years = groupByYear(workouts);
@@ -80,7 +84,11 @@ export function WorkoutArchive({ workouts }: { workouts: WorkoutListRow[] | null
         <section aria-label="Тренировки этого года">
           <MonthList months={current} openNewest={latestYear === currentYear} />
         </section>
-      ) : workouts.length === 0 && <EmptyMessage>В SQLite пока нет тренировок.</EmptyMessage>}
+      ) : workouts.length === 0 && (
+        <Empty className="tmd-border-0 tmd-p-4">
+          <EmptyHeader><EmptyTitle className="tmd-text-sm tmd-text-muted-foreground">В SQLite пока нет тренировок.</EmptyTitle></EmptyHeader>
+        </Empty>
+      )}
       {history.length > 0 && (
         <section aria-label="Архив по годам" className="tmd-mt-6">
           <Accordion type="multiple" defaultValue={openArchiveYear} className="tmd-w-full">

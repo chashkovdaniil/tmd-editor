@@ -6,6 +6,7 @@ import { formatScheduleDate, TrainingScheduleSettings } from "./TrainingSchedule
 import { trainingLabel, upcomingTraining, type TrainingSchedule } from "../trainingSchedule";
 import { Button } from "./shadcn/button";
 import { Card } from "./shadcn/card";
+import { Alert, AlertDescription } from "./shadcn/alert";
 import { Accordion, AccordionContent, AccordionItem, AccordionTrigger } from "./shadcn/accordion";
 import { Collapsible, CollapsibleContent, CollapsibleTrigger } from "./shadcn/collapsible";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "./shadcn/table";
@@ -96,7 +97,11 @@ function SchemaPanel({ path, version, objects }: { path: string; version: number
                       : <p>Таблица пуста.</p>}
                     {object.preview.hasMore && <small>Показано не более {SQLITE_PREVIEW_LIMIT} строк.</small>}
                   </>}
-                  {object.previewError && <p role="status" className="tmd-text-destructive">Не удалось загрузить детали: {object.previewError}</p>}
+                  {object.previewError && (
+                    <Alert role="status" variant="destructive">
+                      <AlertDescription>Не удалось загрузить детали: {object.previewError}</AlertDescription>
+                    </Alert>
+                  )}
                 </AccordionContent>
               </AccordionItem>
             ))}
@@ -165,9 +170,9 @@ export function SqliteDashboard({ path, version, objects, workouts, syncError, s
           {next && <p className="tmd-mb-2 tmd-mt-0 tmd-text-xs tmd-text-muted-foreground">
             По плану: {formatScheduleDate(next.date)} · {trainingLabel(next.step)}
           </p>}
-          {syncError && <p role="status" title={syncError} className="tmd-text-xs tmd-text-muted-foreground">
-            База временно недоступна. Показываю последние загруженные тренировки.
-          </p>}
+          {syncError && <Alert role="status" title={syncError} className="tmd-mb-2 tmd-text-muted-foreground">
+            <AlertDescription>База временно недоступна. Показываю последние загруженные тренировки.</AlertDescription>
+          </Alert>}
           <SchemaPanel path={path} version={version} objects={objects} />
           <WorkoutArchive workouts={workouts} />
         </div>
@@ -190,7 +195,9 @@ export function SqliteDashboardError({ error, retry }: { error: string; retry?: 
     <Scope>
       <Card className="tmd-p-4">
         <h2 className="tmd-m-0 tmd-text-[22px] tmd-font-bold">Тренировки</h2>
-        <p role="status" className="tmd-text-destructive">Не удалось открыть базу: {error}</p>
+        <Alert role="status" variant="destructive" className="tmd-my-3">
+          <AlertDescription>Не удалось открыть базу: {error}</AlertDescription>
+        </Alert>
         {retry
           ? <Button type="button" variant="outline" onClick={retry}>Повторить</Button>
           : <p className="tmd-text-xs tmd-text-muted-foreground">Проверю снова автоматически.</p>}

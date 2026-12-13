@@ -6,6 +6,11 @@ import {
 } from "../trainingSchedule";
 import { Button } from "./shadcn/button";
 import { Input } from "./shadcn/input";
+import { Label } from "./shadcn/label";
+import { ToggleGroup, ToggleGroupItem } from "./shadcn/toggle-group";
+import { Item, ItemContent, ItemGroup, ItemMedia, ItemTitle } from "./shadcn/item";
+import { Alert, AlertDescription } from "./shadcn/alert";
+import { Card } from "./shadcn/card";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "./shadcn/select";
 import { Breadcrumb, BreadcrumbItem, BreadcrumbLink, BreadcrumbList, BreadcrumbPage, BreadcrumbSeparator } from "./shadcn/breadcrumb";
 import { Separator } from "./shadcn/separator";
@@ -13,6 +18,7 @@ import { Separator } from "./shadcn/separator";
 const WEEK = [[1,"Пн"],[2,"Вт"],[3,"Ср"],[4,"Чт"],[5,"Пт"],[6,"Сб"],[0,"Вс"]] as const;
 const field = "tmd-min-w-0 tmd-bg-background tmd-px-2 tmd-text-base tmd-text-foreground";
 const muted = "tmd-text-xs tmd-text-muted-foreground";
+const selectedToggle = "data-[state=on]:tmd-border-primary data-[state=on]:tmd-bg-primary data-[state=on]:tmd-text-primary-foreground";
 
 export function formatScheduleDate(iso: string) {
   return new Intl.DateTimeFormat("ru-RU", { day: "numeric", month: "short", weekday: "short", timeZone: "UTC" })
@@ -109,19 +115,17 @@ export function TrainingScheduleSettings({ schedule, onSave, onBack, onCancel }:
       </header>
       <form noValidate onSubmit={submit}>
         <fieldset disabled={saving} className="tmd-m-0 tmd-min-w-0 tmd-border-0 tmd-p-0">
-          <div className="tmd-flex tmd-flex-wrap tmd-gap-2" role="group" aria-label="Режим расписания">
-            <Button type="button" size="sm" variant={draft.mode === "interval" ? "default" : "outline"}
-              aria-pressed={draft.mode === "interval"} onClick={() => setDraft(old => ({ ...old, mode: "interval" }))}>
-              По интервалу
-            </Button>
-            <Button type="button" size="sm" variant={draft.mode === "weekdays" ? "default" : "outline"}
-              aria-pressed={draft.mode === "weekdays"} onClick={() => setDraft(old => ({ ...old, mode: "weekdays" }))}>
-              По дням недели
-            </Button>
-          </div>
+          <ToggleGroup type="single" value={draft.mode} variant="outline" size="sm"
+            aria-label="Режим расписания" className="tmd-flex-wrap tmd-justify-start tmd-gap-2"
+            onValueChange={value => {
+              if (value === "interval" || value === "weekdays") setDraft(old => ({ ...old, mode: value }));
+            }}>
+            <ToggleGroupItem value="interval" className={selectedToggle + " tmd-px-3"}>По интервалу</ToggleGroupItem>
+            <ToggleGroupItem value="weekdays" className={selectedToggle + " tmd-px-3"}>По дням недели</ToggleGroupItem>
+          </ToggleGroup>
           {draft.mode === "interval" ? (
             <div className="tmd-mt-3">
-              <label className="tmd-block tmd-text-sm tmd-font-medium" htmlFor={id + "-interval"}>Интервал между тренировками (дни)</label>
+              <Label className="tmd-block tmd-text-sm tmd-font-medium" htmlFor={id + "-interval"}>Интервал между тренировками (дни)</Label>
               <div className="tmd-mt-1 tmd-flex tmd-flex-wrap tmd-items-center tmd-gap-2">
                 <Input id={id + "-interval"} type="number" min={1} max={365} step={1} inputMode="numeric"
                   className={field + " tmd-max-w-24"} value={intervalInput}
@@ -135,18 +139,16 @@ export function TrainingScheduleSettings({ schedule, onSave, onBack, onCancel }:
               </div>
             </div>
           ) : (
-            <div className="tmd-mt-3 tmd-flex tmd-flex-wrap tmd-gap-1.5" role="group" aria-label="Дни тренировок">
-              {WEEK.map(([day, label]) => {
-                const selected = draft.weekdays.includes(day);
-                return <Button key={day} type="button" size="sm" aria-pressed={selected}
-                  variant={selected ? "default" : "outline"} className="tmd-px-2"
-                  onClick={() => setDraft(old => ({ ...old, weekdays: selected
-                    ? old.weekdays.filter(x => x !== day) : [...old.weekdays, day] }))}>{label}</Button>;
-              })}
-            </div>
+            <ToggleGroup type="multiple" value={draft.weekdays.map(String)} variant="outline" size="sm"
+              aria-label="Дни тренировок" className="tmd-mt-3 tmd-flex-wrap tmd-justify-start tmd-gap-1.5"
+              onValueChange={values => setDraft(old => ({ ...old, weekdays: values.map(Number) }))}>
+              {WEEK.map(([day, label]) => (
+                <ToggleGroupItem key={day} value={String(day)} className={selectedToggle + " tmd-px-2"}>{label}</ToggleGroupItem>
+              ))}
+            </ToggleGroup>
           )}
 
-          <label className="tmd-mt-3 tmd-block tmd-text-sm tmd-font-medium" htmlFor={id + "-start"}>Дата начала цикла</label>
+          <Label className="tmd-mt-3 tmd-block tmd-text-sm tmd-font-medium" htmlFor={id + "-start"}>Дата начала цикла</Label>
           <Input id={id + "-start"} className={field + " tmd-mt-1 tmd-max-w-48"} type="date" value={draft.startDate}
             onChange={event => setDraft(old => ({ ...old, startDate: event.target.value }))} />
 
@@ -194,17 +196,23 @@ export function TrainingScheduleSettings({ schedule, onSave, onBack, onCancel }:
           </ol>
 
           {next.length > 0 && (
-            <div className="tmd-mt-4 tmd-rounded-md tmd-bg-secondary tmd-p-3">
-              <h4 className="tmd-m-0 tmd-text-sm tmd-font-semibold">Ближайшие тренировки</h4>
-              <ul className="tmd-mb-0 tmd-mt-1 tmd-list-none tmd-space-y-1 tmd-p-0 tmd-text-sm">
-                {next.map(event => <li key={event.date} className="tmd-flex tmd-flex-wrap tmd-gap-x-2">
-                  <time dateTime={event.date} className="tmd-min-w-20 tmd-text-muted-foreground">{formatScheduleDate(event.date)}</time>
-                  <span>{trainingLabel(event.step)}</span>
-                </li>)}
-              </ul>
-            </div>
+            <Card className="tmd-mt-4 tmd-border-0 tmd-bg-secondary tmd-p-3 tmd-shadow-none">
+              <h4 id={id + "-upcoming"} className="tmd-m-0 tmd-text-sm tmd-font-semibold">Ближайшие тренировки</h4>
+              <ItemGroup aria-labelledby={id + "-upcoming"} className="tmd-mt-1">
+                {next.map(event => (
+                  <Item key={event.date} role="listitem" size="sm" className="tmd-border-0 tmd-px-0 tmd-py-1">
+                    <ItemMedia className="tmd-min-w-20 tmd-justify-start tmd-text-muted-foreground">
+                      <time dateTime={event.date}>{formatScheduleDate(event.date)}</time>
+                    </ItemMedia>
+                    <ItemContent>
+                      <ItemTitle className="tmd-font-normal">{trainingLabel(event.step)}</ItemTitle>
+                    </ItemContent>
+                  </Item>
+                ))}
+              </ItemGroup>
+            </Card>
           )}
-          {error && <p role="alert" className="tmd-text-sm tmd-text-destructive">{error}</p>}
+          {error && <Alert variant="destructive" className="tmd-mt-3"><AlertDescription>{error}</AlertDescription></Alert>}
           <div className="tmd-mt-3 tmd-flex tmd-flex-wrap tmd-justify-end tmd-gap-2">
             <Button type="button" variant="ghost" onClick={onCancel}>Отмена</Button>
             <Button type="submit">{saving ? "Сохраняю…" : "Сохранить"}</Button>
