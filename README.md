@@ -27,15 +27,36 @@ If none exists it creates the root folder. If several nested folders match
 with no root match, nothing is created. **Подготовить каталог SQLite** retries
 the same setup from the command palette.
 
-The catalog starts empty, with schema version 1 from
-[`src/sql/catalog-v1.sql`](src/sql/catalog-v1.sql): `exercises` and
-`muscle_groups`. Exercise IDs can be copied unchanged from the JSON catalog;
+A fresh database starts empty at schema version 2. It applies
+[`catalog-v1.sql`](src/sql/catalog-v1.sql) followed by
+[`workouts-v2.sql`](src/sql/workouts-v2.sql). The catalog tables are
+`exercises` and `muscle_groups`. Exercise IDs can be copied unchanged from the JSON catalog;
 `one_rep_max` and `aliases_json` can preserve its optional `1RM` and
 `aliases` fields. `muscle_group_id` is an optional link to the primary
 muscle group. Do not copy `category_id` as a muscle group ID unless you've
 verified the mapping. Enable `PRAGMA foreign_keys = ON` on any connection
 you use to import data, and run `PRAGMA foreign_key_check` after import.
-The same schema can initialize a fresh SQLite file outside Obsidian.
+Workout history adds three tables:
+
+| Table | What it stores |
+| --- | --- |
+| `workouts` | Date in `YYYY-MM-DD`, optional title and notes. Multiple sessions can share a date. |
+| `workout_exercises` | Each occurrence of a catalog exercise in a workout, its 1-based position, and optional notes. The same exercise can occur twice. |
+| `workout_sets` | Each set's 1-based position within an exercise occurrence, decimal kilograms, integer repetitions, and an `extra_json` object for optional metrics such as RPE or rest time. |
+
+Order by `position` explicitly. Positions are unique within each parent and
+need not be contiguous. Weight and reps can be `NULL` if not recorded; zero
+is distinct from missing. Frequently queried metrics can become typed columns
+in a later schema version. Legacy nonnumeric cells and custom columns would
+need an explicit import policy; no JSON importer is run.
+
+An existing v1 file is not upgraded by the plugin. If it's still empty, use the
+new empty v2 file. If it has data, back it up and apply only `workouts-v2.sql`
+to a copy with a client that stops on the first error (e.g.
+`sqlite3 -bail workouts-copy.sqlite < workouts-v2.sql`). Then verify
+`PRAGMA user_version` returns 2, `PRAGMA integrity_check` returns `ok`,
+and `PRAGMA foreign_key_check` has no rows. The v2 script adds tables without
+rewriting the catalog rows.
 
 The marked `main.tmd` only reads the neighboring database. It displays the
 schema and up to 20 rows per table; **Обновить** rereads the file. It does not

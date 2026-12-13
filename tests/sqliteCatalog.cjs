@@ -120,9 +120,9 @@ test("built plugin creates an empty production catalog offline after layout is r
   const SQL = await initSqlJs();
   const db = new SQL.Database(new Uint8Array(bytes));
   try {
-    assert.equal(db.exec("PRAGMA user_version")[0].values[0][0], 1);
+    assert.equal(db.exec("PRAGMA user_version")[0].values[0][0], 2);
     assert.deepEqual(db.exec("SELECT name FROM sqlite_schema WHERE type='table' ORDER BY name")[0].values,
-      [["exercises"], ["muscle_groups"]]);
+      [["exercises"], ["muscle_groups"], ["workout_exercises"], ["workout_sets"], ["workouts"]]);
     assert.deepEqual(db.exec("SELECT (SELECT count(*) FROM exercises), (SELECT count(*) FROM muscle_groups)")[0].values,
       [[0, 0]], "no seed or import in the SQLite catalog");
     db.run("PRAGMA foreign_keys = ON");
@@ -244,7 +244,11 @@ test("opening main.tmd reads its sibling schema and sample rows without writing"
   const props = viewState(view).props;
   assert.equal(props.path, dbPath);
   const exercises = props.objects.find(o => o.name === "exercises");
+  assert.equal(props.version, 2);
   assert.ok(props.objects.some(o => o.name === "muscle_groups"));
+  const sets = props.objects.find(o => o.name === "workout_sets");
+  assert.equal(sets.foreignKeys[0][1], "workout_exercises");
+  assert.equal(sets.preview.rows.length, 0);
   assert.match(exercises.ddl, /name TEXT NOT NULL/);
   assert.equal(exercises.foreignKeys[0][1], "muscle_groups");
   assert.equal(exercises.preview.rows.length, 0);
@@ -288,4 +292,70 @@ test("marked main.tmd reports a missing database, while an unmarked main.tmd ope
   files.set("Тренировки/main.json", "[]");
   await view.onLoadFile(file);
   assert.equal(viewState(view).props.tmd.title, "Обычная тренировка");
+});
+
+const sqlFile = file => fs.readFileSync(path.join(__dirname, "../src/sql", file), "utf8");
+
+test("same-day workouts and repeated exercises keep independent ordered sets", async () => {
+  const SQL = await initSqlJs();
+  const db = new SQL.Database();
+  try {
+    db.run(sqlFile("catalog-v1.sql"));
+    db.run(sqlFile("workouts-v2.sql"));
+    db.run(`
+      INSERT INTO exercises (id, name) VALUES (10, 'Жим лёжа'), (11, 'Тяга');
+      INSERT INTO workouts (id, workout_date) VALUES (1, '2026-12-13'), (2, '2026-12-13');
+      INSERT INTO workout_exercises (id, workout_id, exercise_id, position)
+          VALUES (21, 1, 10, 1), (22, 1, 10, 2), (23, 1, 11, 3), (24, 2, 10, 1);
+      INSERT INTO workout_sets (workout_exercise_id, position, weight_kg, reps, extra_json)
+          VALUES (21, 2, 82.5, 6, '{"rpe":8}'), (21, 1, 80, 8, '{}'),
+                 (22, 1, NULL, NULL, '{"duration_seconds":45}'), (24, 1, 0, 0, '{}');
+    `);
+    assert.deepEqual(db.exec(`
+      SELECT we.position, s.position, s.weight_kg, s.reps FROM workout_exercises we
+        JOIN workout_sets s ON we.id = s.workout_exercise_id
+      WHERE we.workout_id = 1 ORDER BY we.position, s.position
+    `)[0].values, [[1, 1, 80, 8], [1, 2, 82.5, 6], [2, 1, null, null]]);
+    assert.throws(() => db.run("INSERT INTO workout_sets (workout_exercise_id, position) VALUES (21, 1)"), /UNIQUE/);
+    assert.throws(() => db.run("INSERT INTO workout_sets (workout_exercise_id, position) VALUES (21, 0)"), /CHECK/);
+    assert.throws(() => db.run("INSERT INTO workout_sets (workout_exercise_id, position, extra_json) VALUES (21, 3, '[]')"), /CHECK/);
+    assert.throws(() => db.run("INSERT INTO workout_sets (workout_exercise_id, position, reps) VALUES (21, 3, 5.5)"), /INTEGER/);
+    assert.throws(() => db.run("INSERT INTO workout_exercises (workout_id, exercise_id, position) VALUES (1, 10, 2)"), /UNIQUE/);
+    assert.throws(() => db.run("INSERT INTO workouts (workout_date) VALUES ('2026-02-29')"), /CHECK/);
+    assert.throws(() => db.run("DELETE FROM exercises WHERE id=10"), /FOREIGN KEY/);
+    db.run("DELETE FROM workouts WHERE id=1");
+    assert.deepEqual(db.exec("SELECT workout_exercise_id, weight_kg, reps FROM workout_sets")[0].values, [[24, 0, 0]]);
+    assert.deepEqual(db.exec("SELECT id FROM exercises ORDER BY id")[0].values, [[10], [11]]);
+    assert.deepEqual(db.exec("PRAGMA foreign_key_check"), []);
+  } finally { db.close(); }
+});
+
+test("v1 is left unchanged on startup and can be upgraded explicitly with its catalog intact", async () => {
+  const SQL = await initSqlJs();
+  const db = new SQL.Database();
+  let original;
+  try {
+    db.run(sqlFile("catalog-v1.sql"));
+    db.run(`INSERT INTO muscle_groups (id, name) VALUES (9, 'Грудь');
+      INSERT INTO exercises (id, name, muscle_group_id, one_rep_max, aliases_json)
+      VALUES (42, 'Жим лёжа', 9, 100, '["Жим штанги"]');`);
+    original = Uint8Array.from(db.export()).buffer;
+  } finally { db.close(); }
+
+  const { plugin, files, fireReady } = loadPlugin(new Map([[catalogPath, original]]), ["Тренировки"]);
+  await plugin.onload();
+  await fireReady();
+  assert.equal(files.get(catalogPath), original);
+
+  const copy = new SQL.Database(new Uint8Array(original));
+  try {
+    copy.run(sqlFile("workouts-v2.sql"));
+    assert.deepEqual(copy.exec("SELECT id, name, muscle_group_id, one_rep_max, aliases_json FROM exercises")[0].values,
+      [[42, "Жим лёжа", 9, 100, '["Жим штанги"]']]);
+    assert.deepEqual(copy.exec("SELECT id, name FROM muscle_groups")[0].values, [[9, "Грудь"]]);
+    assert.deepEqual(copy.exec("PRAGMA user_version")[0].values, [[2]]);
+    assert.throws(() => copy.run(sqlFile("workouts-v2.sql")), /CHECK/);
+    copy.run("ROLLBACK");
+    assert.deepEqual(copy.exec("PRAGMA foreign_key_check"), []);
+  } finally { copy.close(); }
 });

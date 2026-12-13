@@ -2,6 +2,7 @@ import { TFolder, type TFile, type Vault } from "obsidian";
 import initSqlJs from "sql.js/dist/sql-wasm-browser.js";
 import wasmBase64 from "sql.js/dist/sql-wasm-browser.wasm";
 import catalogSchema from "./sql/catalog-v1.sql";
+import workoutSchema from "./sql/workouts-v2.sql";
 
 const WORKOUTS_FOLDER = "Тренировки";
 const CATALOG_FILENAME = "workouts.sqlite";
@@ -45,6 +46,7 @@ async function ensureDatabase(vault: CatalogVault, path: string) {
   let bytes: ArrayBuffer;
   try {
     db.run(catalogSchema);
+    db.run(workoutSchema);
     bytes = new Uint8Array(db.export()).buffer;
   } finally {
     db.close();
@@ -58,9 +60,11 @@ async function ensureDatabase(vault: CatalogVault, path: string) {
     const version = reopened.exec("PRAGMA user_version")[0]?.values[0]?.[0];
     const result = reopened.exec("PRAGMA quick_check")[0]?.values[0]?.[0];
     const count = reopened.exec(
-      "SELECT (SELECT count(*) FROM exercises) + (SELECT count(*) FROM muscle_groups)",
+      `SELECT (SELECT count(*) FROM exercises) + (SELECT count(*) FROM muscle_groups)
+        + (SELECT count(*) FROM workouts) + (SELECT count(*) FROM workout_exercises)
+        + (SELECT count(*) FROM workout_sets)`,
     )[0]?.values[0]?.[0];
-    if (version !== 1 || result !== "ok" || count !== 0) {
+    if (version !== 2 || result !== "ok" || count !== 0) {
       throw new Error("Схема каталога SQLite не прошла проверку.");
     }
   } finally {
@@ -150,7 +154,8 @@ export async function readSqliteDashboard(vault: Pick<Vault, "adapter">, file: T
         object.previewError = String(error);
       }
     }
-    return { path, objects };
+    const version = Number(db.exec("PRAGMA user_version")[0]?.values[0]?.[0] ?? 0);
+    return { path, version, objects };
   } finally {
     db.close();
   }

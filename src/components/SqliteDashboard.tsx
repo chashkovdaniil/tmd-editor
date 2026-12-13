@@ -28,8 +28,9 @@ function Grid({ headers, rows }: { headers: string[]; rows: SchemaObject["column
   );
 }
 
-export function SqliteDashboard({ path, objects, refresh }: {
+export function SqliteDashboard({ path, version, objects, refresh }: {
   path: string;
+  version: number;
   objects: SchemaObject[];
   refresh: () => void;
 }) {
@@ -37,7 +38,7 @@ export function SqliteDashboard({ path, objects, refresh }: {
   return (
     <main style={{ padding: 20, overflowWrap: "anywhere" }}>
       <h2>Обзор SQLite</h2>
-      <p><code>{path}</code> · Только чтение</p>
+      <p><code>{path}</code>{version > 0 && <> · Схема v{version}</>} · Только чтение</p>
       <button type="button" onClick={refresh}>Обновить</button>
       {objects.length === 0 && <p>В базе пока нет таблиц и других объектов.</p>}
       {objects.map(object => (
