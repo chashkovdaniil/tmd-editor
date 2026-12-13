@@ -71,25 +71,26 @@ export function WorkoutArchive({ workouts }: { workouts: WorkoutListRow[] | null
   const currentYear = new Date().getFullYear();
   const years = groupByYear(workouts);
   const current = years.get(currentYear);
+  const latestYear = Math.max(...years.keys());
   const history = [...years.entries()].filter(([year]) => year !== currentYear).sort(([a], [b]) => b - a);
+  const openArchiveYear = latestYear === currentYear ? [] : [String(latestYear)];
   return (
     <>
       {current ? (
         <section aria-label="Тренировки этого года">
-          <MonthList months={current} openNewest />
+          <MonthList months={current} openNewest={latestYear === currentYear} />
         </section>
       ) : workouts.length === 0 && <EmptyMessage>В SQLite пока нет тренировок.</EmptyMessage>}
       {history.length > 0 && (
         <section aria-label="Архив по годам" className="tmd-mt-6">
-          <h3 className="tmd-mb-2 tmd-text-xs tmd-font-semibold tmd-text-muted-foreground">Архив по годам</h3>
-          <Accordion type="multiple" className="tmd-w-full">
+          <Accordion type="multiple" defaultValue={openArchiveYear} className="tmd-w-full">
             {history.map(([year, months]) => (
               <AccordionItem key={year} value={String(year)}>
                 <AccordionTrigger>
                   <AccordionLabel title={year} count={[...months.values()].reduce((sum, rows) => sum + rows.length, 0)} />
                 </AccordionTrigger>
                 <AccordionContent className="tmd-pb-2 tmd-pl-3">
-                  <MonthList months={months} />
+                  <MonthList months={months} openNewest={year === latestYear} />
                 </AccordionContent>
               </AccordionItem>
             ))}

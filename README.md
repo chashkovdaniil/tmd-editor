@@ -59,9 +59,9 @@ and `PRAGMA foreign_key_check` has no rows. The v2 script adds tables without
 rewriting the catalog rows.
 
 The marked `main.tmd` only reads the neighboring database. It lists all SQLite
-workouts newest first. The current year shows months without a year heading (with the newest
-populated month initially open); the archive below it groups other years into
-collapsible years and months. **Схема SQLite** opens the schema and up to 20
+workouts newest first. The current year shows months without a year heading; other years are grouped
+into collapsible years and months without a separate archive heading. On every
+open, the latest populated month is expanded even if it is in the archive. **Схема SQLite** opens the schema and up to 20
 sample rows per table. **Обновить** rereads the file. The view does not write
 anything or show JSON workouts. An existing `main.tmd` without the marker is not converted
 or overwritten. The old `TMD-SQLite-test.sqlite` and any existing

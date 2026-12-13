@@ -401,7 +401,7 @@ test("main.tmd shows all workouts with the current year's months above nested ar
     assert.match(markup, /data-slot="accordion-item"/);
     assert.match(markup, /data-slot="button"/);
     assert.match(markup, /data-slot="badge"/);
-    assert.doesNotMatch(markup, /Текущий год/);
+    assert.doesNotMatch(markup, /Текущий год|>Архив по годам</);
     const start = markup.indexOf('<section aria-label="Тренировки этого года"');
     const archive = markup.indexOf('aria-label="Архив по годам"');
     assert.ok(start !== -1 && archive > start);
@@ -434,4 +434,33 @@ test("shadcn styles use Obsidian variables and all selectors are scoped to main.
   postcss.parse(css).walkRules(rule => {
     for (const selector of rule.selectors) assert.ok(selector.startsWith(".tmd-shadcn"), selector);
   });
+});
+
+test("when there are only earlier workouts, main.tmd opens their latest year and month", async () => {
+  const SQL = await initSqlJs();
+  const db = new SQL.Database();
+  try {
+    db.run(sqlFile("catalog-v1.sql"));
+    db.run(sqlFile("workouts-v2.sql"));
+    const year = new Date().getFullYear();
+    db.run("INSERT INTO workouts (workout_date, title) VALUES (?, ?), (?, ?), (?, ?)", [
+      `${year - 1}-11-22`, "Последняя тренировка из архива",
+      `${year - 1}-10-17`, "Пока свёрнуто",
+      `${year - 2}-12-25`, "Предыдущий год",
+    ]);
+    const bytes = Uint8Array.from(db.export()).buffer;
+    const { plugin, files, folders, fireReady, createView } = loadPlugin(
+      new Map([[catalogPath, bytes]]), ["Тренировки"], await bundleForViews(),
+    );
+    await plugin.onload();
+    await fireReady();
+    const view = createView();
+    await view.onLoadFile({ name: "main.tmd", parent: folders[0], path: mainPath });
+    const markup = renderToStaticMarkup(viewState(view));
+    assert.doesNotMatch(markup, /Тренировки этого года|>Архив по годам<|Пока свёрнуто|Предыдущий год/);
+    const archive = markup.slice(markup.indexOf('aria-label="Архив по годам"'));
+    assert.equal((archive.match(/aria-expanded="true"/g) ?? []).length, 2);
+    assert.match(archive, /Последняя тренировка из архива/);
+    assert.equal(files.get(catalogPath), bytes);
+  } finally { db.close(); }
 });
