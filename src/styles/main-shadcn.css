@@ -1,0 +1,148 @@
+/* Only the SQLite screen supplies these aliases; Obsidian owns both palettes. */
+.tmd-shadcn {
+  --tmd-background: var(--background-primary);
+  --tmd-foreground: var(--text-normal);
+  --tmd-card: var(--background-primary);
+  --tmd-secondary: var(--background-secondary);
+  --tmd-muted-foreground: var(--text-muted);
+  --tmd-primary: var(--interactive-accent);
+  --tmd-primary-foreground: var(--text-on-accent);
+  --tmd-border: var(--background-modifier-border);
+  --tmd-hover: var(--background-modifier-hover, var(--background-secondary));
+  --tmd-destructive: var(--text-error);
+  --tw-ring-inset: ;
+  --tw-ring-offset-width: 0px;
+  --tw-ring-offset-color: transparent;
+  --tw-ring-color: var(--tmd-primary);
+  --tw-ring-offset-shadow: 0 0 #0000;
+  --tw-ring-shadow: 0 0 #0000;
+  --tw-shadow: 0 0 #0000;
+  --tw-translate-x: 0;
+  --tw-translate-y: 0;
+  --tw-rotate: 0;
+  --tw-skew-x: 0;
+  --tw-skew-y: 0;
+  --tw-scale-x: 1;
+  --tw-scale-y: 1;
+}
+.tmd-shadcn {
+  color: var(--tmd-foreground);
+}
+.tmd-shadcn [data-slot="card"],
+.tmd-shadcn [data-slot="badge"],
+.tmd-shadcn [data-slot="input"],
+.tmd-shadcn [data-slot="alert"],
+.tmd-shadcn [data-slot="toggle-group-item"],
+.tmd-shadcn [data-slot="select-trigger"],
+.tmd-shadcn [data-slot="select-content"],
+.tmd-shadcn [data-slot="button"] {
+  box-sizing: border-box;
+  border-style: solid;
+  border-color: var(--tmd-border);
+}
+.tmd-shadcn [data-slot="select-trigger"] { box-shadow: none; }
+.tmd-shadcn [data-slot="toggle-group-item"] {
+  cursor: pointer;
+  box-shadow: none;
+  user-select: none;
+  -webkit-tap-highlight-color: transparent;
+}
+.tmd-shadcn [data-slot="button"] {
+  cursor: pointer;
+  border-width: 0;
+  background: transparent;
+  color: var(--tmd-foreground);
+}
+.tmd-shadcn table { border-collapse: separate; border-spacing: 0; }
+.tmd-shadcn tr { border-style: solid; border-width: 0; border-color: var(--tmd-border); }
+.tmd-shadcn summary:focus-visible { outline: 2px solid var(--tmd-primary); outline-offset: -2px; }
+@tailwind utilities;
+
+/* Accordion triggers should look like list rows, not Obsidian's global buttons. */
+.tmd-shadcn .tmd-accordion-trigger {
+  width: 100%;
+  appearance: none;
+  border: 0;
+  box-shadow: none;
+  background: transparent;
+  color: var(--tmd-foreground);
+  cursor: pointer;
+  height: auto;
+  padding-inline: 8px;
+  border-radius: 8px;
+  white-space: normal;
+}
+.tmd-shadcn .tmd-accordion-trigger:hover { background: var(--tmd-hover); }
+.tmd-shadcn .tmd-accordion-trigger:focus-visible { outline: 2px solid var(--tmd-primary); outline-offset: -2px; }
+
+/* The two screens share a view, but only the active page is shown and focusable. */
+.tmd-shadcn .tmd-dashboard-routes { overflow-x: clip; }
+.tmd-shadcn [data-tmd-page][hidden] { display: none !important; }
+.tmd-shadcn [data-tmd-page] h2[tabindex="-1"]:focus { outline: none; }
+.tmd-shadcn [data-tmd-motion="forward"] {
+  animation: tmd-page-forward 240ms cubic-bezier(.22,.75,.25,1) both;
+}
+.tmd-shadcn [data-tmd-motion="back"] {
+  animation: tmd-page-back 220ms cubic-bezier(.22,.75,.25,1) both;
+}
+@keyframes tmd-page-forward {
+  from { opacity: .35; transform: translateX(14px); }
+  to { opacity: 1; transform: translateX(0); }
+}
+@keyframes tmd-page-back {
+  from { opacity: .35; transform: translateX(-14px); }
+  to { opacity: 1; transform: translateX(0); }
+}
+@media (prefers-reduced-motion: reduce) {
+  .tmd-shadcn [data-tmd-motion] { animation: none; }
+}
+
+.tmd-shadcn .tmd-page-topbar {
+  position: sticky;
+  top: 0;
+  z-index: 3;
+  min-height: 48px;
+  padding-block: 4px;
+}
+.tmd-shadcn .tmd-accordion-motion {
+  --tmd-disclosure-height: var(--radix-accordion-content-height);
+}
+.tmd-shadcn .tmd-collapsible-motion {
+  --tmd-disclosure-height: var(--radix-collapsible-content-height);
+}
+.tmd-shadcn :is(.tmd-accordion-motion, .tmd-collapsible-motion)[data-state="open"] {
+  animation: tmd-disclosure-expand 220ms cubic-bezier(.22,.75,.25,1);
+}
+.tmd-shadcn :is(.tmd-accordion-motion, .tmd-collapsible-motion)[data-state="closed"] {
+  animation: tmd-disclosure-collapse 180ms ease-in;
+}
+@keyframes tmd-disclosure-expand {
+  from { height: 0; opacity: .5; }
+  to { height: var(--tmd-disclosure-height, 0); opacity: 1; }
+}
+@keyframes tmd-disclosure-collapse {
+  from { height: var(--tmd-disclosure-height, 0); opacity: 1; }
+  to { height: 0; opacity: .5; }
+}
+@media (prefers-reduced-motion: reduce) {
+  .tmd-shadcn :is(.tmd-accordion-motion, .tmd-collapsible-motion)[data-state] { animation: none; }
+}
+
+.tmd-shadcn .tmd-sqlite-set-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  width: 146px;
+}
+@container (max-width: 360px) {
+  .tmd-shadcn .tmd-sqlite-set-actions { width: 70px; }
+}
+
+.tmd-shadcn .tmd-exercise-dialog {
+  box-sizing: border-box;
+  border: 1px solid var(--tmd-border);
+  overflow-wrap: anywhere;
+}
+.tmd-shadcn .tmd-exercise-dialog::backdrop {
+  background: rgba(0, 0, 0, .45);
+}

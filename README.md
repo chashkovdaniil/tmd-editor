@@ -18,6 +18,80 @@
 
 ---
 
+## SQLite catalog (prepared separately from workouts)
+
+After layout is ready, the plugin creates `Тренировки/workouts.sqlite` and
+the `main.tmd` overview in the same folder if missing. It prefers a root
+«Тренировки» folder, otherwise a single existing nested folder with that name.
+If none exists it creates the root folder. If several nested folders match
+with no root match, nothing is created. **Подготовить каталог SQLite** retries
+the same setup from the command palette.
+
+A fresh database starts empty at schema version 2. It applies
+[`catalog-v1.sql`](src/sql/catalog-v1.sql) followed by
+[`workouts-v2.sql`](src/sql/workouts-v2.sql). The catalog tables are
+`exercises` and `muscle_groups`. Exercise IDs can be copied unchanged from the JSON catalog;
+`one_rep_max` and `aliases_json` can preserve its optional `1RM` and
+`aliases` fields. `muscle_group_id` is an optional link to the primary
+muscle group. Do not copy `category_id` as a muscle group ID unless you've
+verified the mapping. Enable `PRAGMA foreign_keys = ON` on any connection
+you use to import data, and run `PRAGMA foreign_key_check` after import.
+Workout history adds three tables:
+
+| Table | What it stores |
+| --- | --- |
+| `workouts` | Date in `YYYY-MM-DD`, optional title and notes. Multiple sessions can share a date. |
+| `workout_exercises` | Each occurrence of a catalog exercise in a workout, its 1-based position, and optional notes. The same exercise can occur twice. |
+| `workout_sets` | Each set's 1-based position within an exercise occurrence, decimal kilograms, integer repetitions, and an `extra_json` object for optional metrics such as RPE or rest time. |
+
+Order by `position` explicitly. Positions are unique within each parent and
+need not be contiguous. Weight and reps can be `NULL` if not recorded; zero
+is distinct from missing. Frequently queried metrics can become typed columns
+in a later schema version. Legacy nonnumeric cells and custom columns would
+need an explicit import policy; no JSON importer is run.
+
+An existing v1 file is not upgraded by the plugin. If it's still empty, use the
+new empty v2 file. If it has data, back it up and apply only `workouts-v2.sql`
+to a copy with a client that stops on the first error (e.g.
+`sqlite3 -bail workouts-copy.sqlite < workouts-v2.sql`). Then verify
+`PRAGMA user_version` returns 2, `PRAGMA integrity_check` returns `ok`,
+and `PRAGMA foreign_key_check` has no rows. The v2 script adds tables without
+rewriting the catalog rows.
+
+The marked `main.tmd` lists SQLite workouts newest first. The current year shows
+months without a year heading; earlier years are grouped into collapsible years
+and months. On opening the view, the latest populated month is expanded even if
+it is in the archive. **Схема SQLite** displays the schema and up to 20 sample
+rows per table. The dashboard reloads the local database on vault events and
+checks file metadata every five seconds without resetting open sections or
+discarding a workout draft. It does not force iCloud to sync or read a separate
+WAL file. Setup does not replace existing databases or an unmarked `main.tmd`.
+WASM is bundled for offline use.
+
+Opening a workout shows all exercises and sets on one scrollable page. Edit
+weight and repetitions in place, or use the set controls to add, copy the
+previous set, clear both fields, clear repetitions only, or delete. Each
+exercise card supports notes, a name change for this workout, and removal from
+this workout. **+ Упражнение** inserts after that card and uses the SQLite
+catalog; a new name is added to the catalog on save. This screen currently
+opens existing SQLite workouts; it does not create new workout records.
+
+SQLite editing requires schema v2. Edits are drafts until you choose
+**Сохранить подходы** or **Сохранить тренировку**. The plugin checks for
+observable file conflicts before writing, but this is not multi-device merging.
+Back inside the workout screen guards unsaved edits; save or cancel before
+switching files or closing the Obsidian view.
+
+The separate schedule screen supports either an interval with a configurable
+number of rest days, or selected weekdays, and a configurable cycle of muscle
+groups and intensities. It stores the plan in Obsidian plugin settings, not in
+SQLite or JSON workout records. It does not change workout history or generate
+new workouts.
+
+**No migration or cutover.** Normal workout files and the existing exercise
+picker still use their JSON code paths. The plugin does not import historical JSON into SQLite. Populate it separately.
+With iCloud, edit from one device at a time and allow sync to complete.
+
 ## Workout files
 
 The editor opens `day.tmd` and reads its exercises from `day.json` in the
@@ -136,3 +210,31 @@ GitHub Actions uses the same entrypoint:
 ## Feedback
 
 Feel free to send your suggestions and feedback — the plugin is actively developed! 
+
+
+### SQLite screen components
+
+`main.tmd` uses the shadcn/ui New York registry Accordion, Collapsible, Card, Button, Badge, Table, Input, Select, Breadcrumb and Separator
+components vendored under `src/components/shadcn/`. It also uses ToggleGroup
+for schedule choices, Label for inputs, Item for list rows, and Alert / Empty
+for status and empty states. Their theme maps to
+Obsidian's CSS variables in `src/styles/main-shadcn.css`. The build embeds the
+compiled CSS in `main.js`; Tailwind is prefixed and scoped to this view, with
+no Preflight/reset. The existing JSON editor is not affected.
+
+
+### Workout schedule
+
+The gear button in `main.tmd` opens a separate schedule screen. Back returns
+to the same expanded sections; it keeps the unsaved draft until **Отмена** is
+pressed or the file is closed. **Сохранить** stores the plan and goes back.
+The top bar uses Breadcrumb, Separator and Button. Page transitions and
+list expansion/collapse respect the system's reduced-motion preference. Pick an interval (3 days
+means two full rest days between sessions) or one or more weekdays. The chosen
+start date anchors step 1; in weekday mode the first step occurs on the first
+selected weekday on or after that date. The cycle advances on scheduled dates,
+does not reset on Monday, and does not change based on completion history.
+Reorder, add or delete cycle steps, and use the themed Selects for muscle group and intensity on
+each. Nothing is scheduled until a start date is explicitly saved. The plan
+is saved in Obsidian's plugin settings, separately from workout files and
+SQLite. It does not create calendar events, notifications, or workout records.
