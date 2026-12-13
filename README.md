@@ -207,7 +207,10 @@ no Preflight/reset. The existing JSON editor is not affected.
 
 ### Workout schedule
 
-The gear button in `main.tmd` opens a plan editor. Pick an interval (3 days
+The gear button in `main.tmd` opens a separate schedule screen. Back returns
+to the same expanded sections; it keeps the unsaved draft until **Отмена** is
+pressed or the file is closed. **Сохранить** stores the plan and goes back.
+The transitions respect the system's reduced-motion preference. Pick an interval (3 days
 means two full rest days between sessions) or one or more weekdays. The chosen
 start date anchors step 1; in weekday mode the first step occurs on the first
 selected weekday on or after that date. The cycle advances on scheduled dates,

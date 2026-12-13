@@ -1,9 +1,9 @@
 import * as React from "react";
-import { ChevronDown, Database } from "lucide-react";
+import { ChevronDown, Database, Settings } from "lucide-react";
 import { SQLITE_PREVIEW_LIMIT, type SchemaObject, type WorkoutListRow } from "../sqliteCatalog";
 import { WorkoutArchive } from "./WorkoutArchive";
-import { TrainingScheduleSettings } from "./TrainingScheduleSettings";
-import type { TrainingSchedule } from "../trainingSchedule";
+import { formatScheduleDate, TrainingScheduleSettings } from "./TrainingScheduleSettings";
+import { trainingLabel, upcomingTraining, type TrainingSchedule } from "../trainingSchedule";
 import { Button } from "./shadcn/button";
 import { Card } from "./shadcn/card";
 import { Accordion, AccordionContent, AccordionItem, AccordionTrigger } from "./shadcn/accordion";
@@ -115,18 +115,69 @@ export function SqliteDashboard({ path, version, objects, workouts, syncError, s
   onSaveSchedule: (plan: TrainingSchedule) => Promise<void>;
 }) {
   const [savedSchedule, setSavedSchedule] = React.useState(schedule);
+  const [onSettings, setOnSettings] = React.useState(false);
+  const [hasSettings, setHasSettings] = React.useState(false);
+  const root = React.useRef<HTMLElement>(null);
+  const settingsScreen = React.useRef<HTMLDivElement>(null);
+  const gear = React.useRef<HTMLButtonElement>(null);
+  const priorScroll = React.useRef(0);
+  const navigated = React.useRef(false);
+
+  const getScrollArea = () =>
+    root.current?.closest(".view-content") ?? root.current?.ownerDocument.scrollingElement;
+
+  function openSettings() {
+    priorScroll.current = getScrollArea()?.scrollTop ?? 0;
+    navigated.current = true;
+    setHasSettings(true);
+    setOnSettings(true);
+  }
+
+  function goBack(discardDraft = false) {
+    if (discardDraft) setHasSettings(false);
+    setOnSettings(false);
+  }
+
+  React.useEffect(() => {
+    if (!navigated.current) return;
+    const target = onSettings ? settingsScreen.current?.querySelector("h2") : gear.current;
+    target?.focus({ preventScroll: true });
+    const scroller = getScrollArea();
+    if (scroller) scroller.scrollTop = onSettings ? 0 : priorScroll.current;
+  }, [onSettings]);
+
+  const next = savedSchedule ? upcomingTraining(savedSchedule, undefined, 1)[0] : undefined;
+
   return (
     <Scope>
-      <main className="tmd-w-full tmd-text-foreground tmd-[overflow-wrap:anywhere]">
-        <TrainingScheduleSettings schedule={savedSchedule} onSave={async plan => {
-          await onSaveSchedule(plan);
-          setSavedSchedule(plan);
-        }} />
-        {syncError && <p role="status" title={syncError} className="tmd-text-xs tmd-text-muted-foreground">
-          База временно недоступна. Показываю последние загруженные тренировки.
-        </p>}
-        <SchemaPanel path={path} version={version} objects={objects} />
-        <WorkoutArchive workouts={workouts} />
+      <main ref={root} className="tmd-dashboard-routes tmd-w-full tmd-text-foreground tmd-[overflow-wrap:anywhere]">
+        <div data-tmd-page="workouts" hidden={onSettings}
+          data-tmd-motion={!onSettings && navigated.current ? "back" : undefined}>
+          <header className="tmd-mb-2 tmd-flex tmd-flex-wrap tmd-items-center tmd-justify-between tmd-gap-3">
+            <h2 className="tmd-m-0 tmd-text-[22px] tmd-font-bold tmd-leading-tight">Тренировки</h2>
+            <Button ref={gear} type="button" size="icon" variant="outline" onClick={openSettings}
+              aria-label="Настройки расписания" title="Настройки расписания">
+              <Settings aria-hidden="true" />
+            </Button>
+          </header>
+          {next && <p className="tmd-mb-2 tmd-mt-0 tmd-text-xs tmd-text-muted-foreground">
+            По плану: {formatScheduleDate(next.date)} · {trainingLabel(next.step)}
+          </p>}
+          {syncError && <p role="status" title={syncError} className="tmd-text-xs tmd-text-muted-foreground">
+            База временно недоступна. Показываю последние загруженные тренировки.
+          </p>}
+          <SchemaPanel path={path} version={version} objects={objects} />
+          <WorkoutArchive workouts={workouts} />
+        </div>
+        {hasSettings && <div ref={settingsScreen} data-tmd-page="settings" hidden={!onSettings}
+          data-tmd-motion={onSettings ? "forward" : undefined}>
+          <TrainingScheduleSettings schedule={savedSchedule} onBack={() => goBack()} onCancel={() => goBack(true)}
+            onSave={async plan => {
+              await onSaveSchedule(plan);
+              setSavedSchedule(plan);
+              goBack(true);
+            }} />
+        </div>}
       </main>
     </Scope>
   );

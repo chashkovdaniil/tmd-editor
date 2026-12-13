@@ -66,3 +66,25 @@
 }
 .tmd-shadcn .tmd-accordion-trigger:hover { background: var(--tmd-hover); }
 .tmd-shadcn .tmd-accordion-trigger:focus-visible { outline: 2px solid var(--tmd-primary); outline-offset: -2px; }
+
+/* The two screens share a view, but only the active page is shown and focusable. */
+.tmd-shadcn .tmd-dashboard-routes { overflow-x: clip; }
+.tmd-shadcn [data-tmd-page][hidden] { display: none !important; }
+.tmd-shadcn [data-tmd-page] h2[tabindex="-1"]:focus { outline: none; }
+.tmd-shadcn [data-tmd-motion="forward"] {
+  animation: tmd-page-forward 240ms cubic-bezier(.22,.75,.25,1) both;
+}
+.tmd-shadcn [data-tmd-motion="back"] {
+  animation: tmd-page-back 220ms cubic-bezier(.22,.75,.25,1) both;
+}
+@keyframes tmd-page-forward {
+  from { opacity: .35; transform: translateX(14px); }
+  to { opacity: 1; transform: translateX(0); }
+}
+@keyframes tmd-page-back {
+  from { opacity: .35; transform: translateX(-14px); }
+  to { opacity: 1; transform: translateX(0); }
+}
+@media (prefers-reduced-motion: reduce) {
+  .tmd-shadcn [data-tmd-motion] { animation: none; }
+}

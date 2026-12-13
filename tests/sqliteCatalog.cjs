@@ -464,7 +464,12 @@ test("shadcn styles use Obsidian variables and all selectors are scoped to main.
   assert.match(css, /--tmd-primary:\s*var\(--interactive-accent\)/);
   assert.match(css, /\.tmd-rounded-xl/);
   assert.match(css, /\.tmd-bg-secondary/);
+  postcss.parse(css).walkAtRules("keyframes", rule => {
+    assert.match(rule.params, /^tmd-page-(forward|back)$/);
+  });
+  assert.match(css, /prefers-reduced-motion: reduce/);
   postcss.parse(css).walkRules(rule => {
+    if (rule.parent.type === "atrule" && rule.parent.name === "keyframes") return;
     for (const selector of rule.selectors) assert.ok(selector.startsWith(".tmd-shadcn"), selector);
   });
 });
