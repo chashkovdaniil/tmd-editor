@@ -5,7 +5,7 @@ import catalogSchema from "./sql/catalog-v1.sql";
 import workoutSchema from "./sql/workouts-v2.sql";
 import type { CatalogExercise } from "./exerciseCatalog";
 import type { Database } from "sql.js";
-import { parseWorkoutTitle, type Intensity } from "./trainingSchedule";
+import { parseWorkoutTitle, validTrainingSchedule, type TrainingSchedule, type Intensity } from "./trainingSchedule";
 import type { ExerciseDraft, SetChanges } from "./workoutSetDraft";
 
 const WORKOUTS_FOLDER = "Тренировки";
@@ -589,6 +589,39 @@ export function saveCatalogItem(
   });
 }
 
+// Optional extension of schema v2. Older installations can still read workouts.
+function readSchedule(db: Database): TrainingSchedule | null {
+  if (!db.exec("SELECT 1 FROM main.sqlite_schema WHERE type='table' AND name='training_schedule'").length) {
+    return null;
+  }
+  const rows = db.exec("SELECT id, plan_json FROM main.training_schedule LIMIT 2")[0]?.values;
+  if (!rows) return null;
+  const plan: unknown = JSON.parse(String(rows[0][1]));
+  if (rows.length !== 1 || rows[0][0] !== 1 || !validTrainingSchedule(plan)) {
+    throw new Error("Некорректное расписание в SQLite.");
+  }
+  return plan;
+}
+
+export async function saveSqliteSchedule(
+  vault: WriteVault, file: TFile, plan: TrainingSchedule, baseline: TrainingSchedule | null,
+) {
+  if (!validTrainingSchedule(plan)) throw new Error("Параметры расписания недействительны.");
+  const json = JSON.stringify(plan);
+  await writeSqlite(vault, file, db => {
+    if (JSON.stringify(readSchedule(db)) !== JSON.stringify(baseline)) {
+      throw new Error("Расписание изменилось на другом устройстве. Отмени правки и открой настройки заново.");
+    }
+    db.run(`CREATE TABLE IF NOT EXISTS training_schedule (
+      id INTEGER PRIMARY KEY CHECK (id = 1),
+      plan_json TEXT NOT NULL CHECK (json_valid(plan_json) AND json_type(plan_json) = 'object')
+    ) STRICT`);
+    db.run(`INSERT INTO training_schedule (id, plan_json) VALUES (1, ?)
+      ON CONFLICT(id) DO UPDATE SET plan_json=excluded.plan_json`, [json]);
+    if (JSON.stringify(readSchedule(db)) !== json) throw new Error("Не удалось проверить расписание.");
+  });
+}
+
 export async function readSqliteDashboard(vault: SqliteVault, file: TFile) {
   const path = sqliteDashboardPath(file);
   const db = await openReadOnly(vault, path);
@@ -645,7 +678,13 @@ export async function readSqliteDashboard(vault: SqliteVault, file: TFile) {
           id: Number(id), name: String(name), groupId: nullableNumber(group), oneRepMax: nullableNumber(max),
         }))
       : [];
-    return { path, version, objects, workouts, catalog: { groups, exercises } };
+    let schedule: TrainingSchedule | null = null;
+    let scheduleError: string | undefined;
+    if (version === 2) {
+      try { schedule = readSchedule(db); }
+      catch (error) { scheduleError = String(error); }
+    }
+    return { path, version, objects, workouts, catalog: { groups, exercises }, schedule, scheduleError };
   } finally {
     db.close();
   }

@@ -108,11 +108,10 @@ discard pending edits. Conflict checks do not merge changes across devices.
 
 The separate schedule screen supports either an interval with a configurable
 number of rest days, or selected weekdays, and a configurable cycle of muscle
-groups and intensities. It stores the plan in Obsidian plugin settings, not in
-SQLite or JSON workout records. It does not change workout history or generate
-new workouts.
+groups and intensities. The plan lives in the same `workouts.sqlite` as the
+workout history. Schedule changes do not create or modify any workouts.
 
-**No migration or cutover.** Normal workout files and the existing exercise
+**Legacy workout files.** Normal workout files and the existing exercise
 picker still use their JSON code paths. The plugin does not import historical JSON into SQLite. Populate it separately.
 With iCloud, edit from one device at a time and allow sync to complete.
 
@@ -276,5 +275,12 @@ selected weekday on or after that date. The cycle advances on scheduled dates,
 does not reset on Monday, and does not change based on completion history.
 Reorder, add or delete cycle steps, and use the themed Selects for muscle group and intensity on
 each. Nothing is scheduled until a start date is explicitly saved. The plan
-is saved in Obsidian's plugin settings, separately from workout files and
-SQLite. It does not create calendar events, notifications, or workout records.
+is stored as one validated JSON document in `training_schedule` (row 1,
+column `plan_json`). This optional table is created on first save or import
+without changing the SQLite v2 workout schema.
+
+When opening a v2 dashboard with no stored plan, a valid legacy
+`trainingSchedule` from plugin settings is imported once. An existing database
+plan always wins. The schedule screen preserves a draft across refreshes and
+refuses to overwrite a plan changed elsewhere. Cancel and reopen settings to
+load the synced plan. Other device preferences stay in Obsidian settings.

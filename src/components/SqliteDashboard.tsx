@@ -117,7 +117,7 @@ function SchemaPanel({ path, version, objects }: { path: string; version: number
   );
 }
 
-export function SqliteDashboard({ workoutFlush, path, version, objects, catalog, loadHistory, onSaveCatalogItem, workouts, syncError, schedule, onSaveSchedule, loadWorkout, onDeleteWorkout, onSaveSets, loadCatalog, loadPreviousSets }: {
+export function SqliteDashboard({ workoutFlush, path, version, objects, catalog, loadHistory, onSaveCatalogItem, workouts, syncError, schedule, scheduleError, onSaveSchedule, loadWorkout, onDeleteWorkout, onSaveSets, loadCatalog, loadPreviousSets }: {
   workoutFlush: { current?: () => Promise<void> };
   path: string;
   version: number;
@@ -125,18 +125,19 @@ export function SqliteDashboard({ workoutFlush, path, version, objects, catalog,
   workouts: WorkoutListRow[] | null;
   syncError?: string;
   schedule: TrainingSchedule | null;
+  scheduleError?: string;
   loadPreviousSets: LoadPreviousSets;
   loadWorkout: (id: number) => Promise<WorkoutDetails | null>;
   onDeleteWorkout: (baseline: WorkoutDetails) => Promise<void>;
   onSaveSets: (baseline: WorkoutDetails, changes: SetChanges, exercises?: ExerciseDraft[], metadata?: WorkoutMetadata) => Promise<WorkoutDetails>;
   loadCatalog: () => Promise<CatalogExercise[]>;
-  onSaveSchedule: (plan: TrainingSchedule) => Promise<void>;
+  onSaveSchedule: (plan: TrainingSchedule, baseline: TrainingSchedule | null) => Promise<void>;
 } & CatalogProps) {
-  const [savedSchedule, setSavedSchedule] = React.useState(schedule);
   type Page = CatalogSection | "workouts" | "settings" | "workout";
   const [page, setPage] = React.useState<Page>("workouts");
   const [motion, setMotion] = React.useState<"forward" | "back">();
-  const [hasSettings, setHasSettings] = React.useState(false);
+  // Freeze the baseline of an open draft while the daily plan follows synced snapshots.
+  const [settingsBase, setSettingsBase] = React.useState<TrainingSchedule | null>();
   const [selectedWorkout, setSelectedWorkout] = React.useState<WorkoutListRow | null>(null);
   const [details, setDetails] = React.useState<WorkoutDetails | null>();
   const [template, setTemplate] = React.useState<WorkoutDetails>();
@@ -161,7 +162,7 @@ export function SqliteDashboard({ workoutFlush, path, version, objects, catalog,
   }
 
   function closeSettings(discardDraft = false) {
-    if (discardDraft) setHasSettings(false);
+    if (discardDraft) setSettingsBase(undefined);
     back("workouts");
   }
 
@@ -193,7 +194,7 @@ export function SqliteDashboard({ workoutFlush, path, version, objects, catalog,
   async function startWorkout(trigger: HTMLButtonElement) {
     if (starting || !workouts) return;
     const date = localDateKey();
-    const plan = savedSchedule && upcomingTraining(savedSchedule, date, 1)[0];
+    const plan = schedule && upcomingTraining(schedule, date, 1)[0];
     const step = plan?.date === date ? plan.step : undefined;
     const source = step && plannedWorkoutSource(workouts, step, date);
     setStartError(false);
@@ -217,7 +218,7 @@ export function SqliteDashboard({ workoutFlush, path, version, objects, catalog,
   const archiveRow = workouts?.find(row => row.id === selectedWorkout?.id);
   const onSettings = page === "settings";
 
-  const next = savedSchedule ? upcomingTraining(savedSchedule, undefined, 1)[0] : undefined;
+  const next = schedule ? upcomingTraining(schedule, undefined, 1)[0] : undefined;
 
   return (
     <Scope>
@@ -229,14 +230,18 @@ export function SqliteDashboard({ workoutFlush, path, version, objects, catalog,
             <div className="tmd-flex tmd-items-center tmd-gap-2">
               <CatalogMenu onOpen={forward} />
               <Button type="button" size="icon" variant="outline" onClick={event => {
-                setHasSettings(true);
+                setSettingsBase(previous => previous === undefined ? schedule : previous);
                 forward("settings", event.currentTarget);
               }}
+                disabled={version !== 2 || Boolean(scheduleError)}
                 aria-label="Настройки расписания" title="Настройки расписания">
                 <Settings aria-hidden="true" />
               </Button>
             </div>
           </header>
+          {scheduleError && <Alert role="alert" variant="destructive" title={scheduleError}>
+            <AlertDescription>Не удалось прочитать расписание из SQLite.</AlertDescription>
+          </Alert>}
           {next && <p className="tmd-mb-2 tmd-mt-0 tmd-text-xs tmd-text-muted-foreground">
             По плану: {formatScheduleDate(next.date)} · {trainingLabel(next.step)}
           </p>}
@@ -267,12 +272,11 @@ export function SqliteDashboard({ workoutFlush, path, version, objects, catalog,
               onSaveCatalogItem={onSaveCatalogItem} onBack={() => back("workouts")} />
           </div>
         )}
-        {hasSettings && <div data-tmd-page="settings" hidden={!onSettings}
+        {settingsBase !== undefined && <div data-tmd-page="settings" hidden={!onSettings}
           data-tmd-motion={onSettings ? motion : undefined}>
-          <TrainingScheduleSettings schedule={savedSchedule} onBack={() => closeSettings()} onCancel={() => closeSettings(true)}
+          <TrainingScheduleSettings schedule={settingsBase} onBack={() => closeSettings()} onCancel={() => closeSettings(true)}
             onSave={async plan => {
-              await onSaveSchedule(plan);
-              setSavedSchedule(plan);
+              await onSaveSchedule(plan, settingsBase);
               closeSettings(true);
             }} />
         </div>}
