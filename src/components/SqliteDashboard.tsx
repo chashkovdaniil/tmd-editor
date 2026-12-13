@@ -62,44 +62,46 @@ function SchemaPanel({ path, version, objects }: { path: string; version: number
           <ChevronDown aria-hidden="true" />
         </Button>
       </CollapsibleTrigger>
-      <CollapsibleContent className="tmd-rounded-md tmd-bg-secondary tmd-px-3 tmd-py-2">
-        <p className="tmd-my-2 tmd-text-xs tmd-text-muted-foreground">
-          <code>{path}</code>{version > 0 && <> · Схема v{version}</>} · Только чтение
-        </p>
-        {objects.length === 0 && <p>В базе пока нет таблиц и других объектов.</p>}
-        <Accordion type="multiple" defaultValue={initial}>
-          {objects.map(object => (
-            <AccordionItem key={identity(object)} value={identity(object)}>
-              <AccordionTrigger>
-                <span>{kinds[object.type] ?? object.type}: <code>{object.name}</code>
-                  {object.owner !== object.name && <> · <code>{object.owner}</code></>}</span>
-              </AccordionTrigger>
-              <AccordionContent>
-                {object.columns.length > 0 && <>
-                  <h4>Столбцы</h4>
-                  <Grid headers={["Имя", "Тип", "NOT NULL", "По умолчанию", "PK"]} rows={object.columns} />
-                </>}
-                {object.foreignKeys.length > 0 && <>
-                  <h4>Внешние ключи</h4>
-                  <Grid headers={["Столбец", "Таблица", "Целевой столбец", "ON UPDATE", "ON DELETE"]}
-                    rows={object.foreignKeys} />
-                </>}
-                <h4>SQL-схема</h4>
-                {object.ddl
-                  ? <pre className="tmd-overflow-x-auto tmd-rounded-md tmd-bg-background tmd-p-3 tmd-text-muted-foreground"><code>{object.ddl}</code></pre>
-                  : <p>Создано SQLite автоматически.</p>}
-                {object.preview && <>
-                  <h4>Данные</h4>
-                  {object.preview.rows.length
-                    ? <Grid headers={object.preview.columns} rows={object.preview.rows} />
-                    : <p>Таблица пуста.</p>}
-                  {object.preview.hasMore && <small>Показано не более {SQLITE_PREVIEW_LIMIT} строк.</small>}
-                </>}
-                {object.previewError && <p role="status" className="tmd-text-destructive">Не удалось загрузить детали: {object.previewError}</p>}
-              </AccordionContent>
-            </AccordionItem>
-          ))}
-        </Accordion>
+      <CollapsibleContent>
+        <div className="tmd-rounded-md tmd-bg-secondary tmd-px-3 tmd-py-2">
+          <p className="tmd-my-2 tmd-text-xs tmd-text-muted-foreground">
+            <code>{path}</code>{version > 0 && <> · Схема v{version}</>} · Только чтение
+          </p>
+          {objects.length === 0 && <p>В базе пока нет таблиц и других объектов.</p>}
+          <Accordion type="multiple" defaultValue={initial}>
+            {objects.map(object => (
+              <AccordionItem key={identity(object)} value={identity(object)}>
+                <AccordionTrigger>
+                  <span>{kinds[object.type] ?? object.type}: <code>{object.name}</code>
+                    {object.owner !== object.name && <> · <code>{object.owner}</code></>}</span>
+                </AccordionTrigger>
+                <AccordionContent>
+                  {object.columns.length > 0 && <>
+                    <h4>Столбцы</h4>
+                    <Grid headers={["Имя", "Тип", "NOT NULL", "По умолчанию", "PK"]} rows={object.columns} />
+                  </>}
+                  {object.foreignKeys.length > 0 && <>
+                    <h4>Внешние ключи</h4>
+                    <Grid headers={["Столбец", "Таблица", "Целевой столбец", "ON UPDATE", "ON DELETE"]}
+                      rows={object.foreignKeys} />
+                  </>}
+                  <h4>SQL-схема</h4>
+                  {object.ddl
+                    ? <pre className="tmd-overflow-x-auto tmd-rounded-md tmd-bg-background tmd-p-3 tmd-text-muted-foreground"><code>{object.ddl}</code></pre>
+                    : <p>Создано SQLite автоматически.</p>}
+                  {object.preview && <>
+                    <h4>Данные</h4>
+                    {object.preview.rows.length
+                      ? <Grid headers={object.preview.columns} rows={object.preview.rows} />
+                      : <p>Таблица пуста.</p>}
+                    {object.preview.hasMore && <small>Показано не более {SQLITE_PREVIEW_LIMIT} строк.</small>}
+                  </>}
+                  {object.previewError && <p role="status" className="tmd-text-destructive">Не удалось загрузить детали: {object.previewError}</p>}
+                </AccordionContent>
+              </AccordionItem>
+            ))}
+          </Accordion>
+        </div>
       </CollapsibleContent>
     </Collapsible>
   );

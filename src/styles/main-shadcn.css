@@ -88,3 +88,35 @@
 @media (prefers-reduced-motion: reduce) {
   .tmd-shadcn [data-tmd-motion] { animation: none; }
 }
+
+.tmd-shadcn .tmd-schedule-topbar {
+  position: sticky;
+  top: 0;
+  z-index: 3;
+  min-height: 48px;
+  padding-block: 4px;
+  border-bottom: 1px solid var(--tmd-border);
+}
+.tmd-shadcn .tmd-accordion-motion {
+  --tmd-disclosure-height: var(--radix-accordion-content-height);
+}
+.tmd-shadcn .tmd-collapsible-motion {
+  --tmd-disclosure-height: var(--radix-collapsible-content-height);
+}
+.tmd-shadcn :is(.tmd-accordion-motion, .tmd-collapsible-motion)[data-state="open"] {
+  animation: tmd-disclosure-expand 220ms cubic-bezier(.22,.75,.25,1);
+}
+.tmd-shadcn :is(.tmd-accordion-motion, .tmd-collapsible-motion)[data-state="closed"] {
+  animation: tmd-disclosure-collapse 180ms ease-in;
+}
+@keyframes tmd-disclosure-expand {
+  from { height: 0; opacity: .5; }
+  to { height: var(--tmd-disclosure-height, 0); opacity: 1; }
+}
+@keyframes tmd-disclosure-collapse {
+  from { height: var(--tmd-disclosure-height, 0); opacity: 1; }
+  to { height: 0; opacity: .5; }
+}
+@media (prefers-reduced-motion: reduce) {
+  .tmd-shadcn :is(.tmd-accordion-motion, .tmd-collapsible-motion)[data-state] { animation: none; }
+}

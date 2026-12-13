@@ -7,7 +7,8 @@ import {
 import { Button } from "./shadcn/button";
 import { Input } from "./shadcn/input";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "./shadcn/select";
-import { Card, CardContent } from "./shadcn/card";
+import { Breadcrumb, BreadcrumbItem, BreadcrumbLink, BreadcrumbList, BreadcrumbPage, BreadcrumbSeparator } from "./shadcn/breadcrumb";
+import { Separator } from "./shadcn/separator";
 
 const WEEK = [[1,"Пн"],[2,"Вт"],[3,"Ср"],[4,"Чт"],[5,"Пт"],[6,"Сб"],[0,"Вс"]] as const;
 const field = "tmd-min-w-0 tmd-bg-background tmd-px-2 tmd-text-base tmd-text-foreground";
@@ -83,123 +84,133 @@ export function TrainingScheduleSettings({ schedule, onSave, onBack, onCancel }:
 
   return (
     <>
-      <header ref={header} className="tmd-mb-4 tmd-flex tmd-items-center tmd-gap-3">
-        <Button type="button" size="icon" variant="outline" aria-label="Назад к тренировкам"
+      <header ref={header} className="tmd-schedule-topbar tmd-mb-4 tmd-flex tmd-min-w-0 tmd-items-center tmd-gap-2.5 tmd-bg-background">
+        <Button type="button" size="icon" variant="ghost" aria-label="Назад к тренировкам"
           title="Назад к тренировкам" disabled={saving} onClick={onBack} className="tmd-shrink-0">
           <ArrowLeft aria-hidden="true" />
         </Button>
-        <h2 tabIndex={-1} className="tmd-m-0 tmd-text-[22px] tmd-font-bold tmd-leading-tight">
-          Расписание тренировок
-        </h2>
+        <Separator decorative orientation="vertical" className="tmd-h-5" />
+        <Breadcrumb aria-label="Разделы тренировок" className="tmd-min-w-0">
+          <BreadcrumbList className="tmd-m-0 tmd-list-none tmd-p-0">
+            <BreadcrumbItem className="tmd-hidden sm:tmd-inline-flex">
+              <BreadcrumbLink asChild>
+                <Button type="button" size="sm" variant="link" disabled={saving} onClick={onBack}
+                  className="tmd-h-auto tmd-p-0 tmd-text-muted-foreground">Тренировки</Button>
+              </BreadcrumbLink>
+            </BreadcrumbItem>
+            <BreadcrumbSeparator className="tmd-hidden sm:tmd-block" />
+            <BreadcrumbItem>
+              <h2 tabIndex={-1} className="tmd-m-0 tmd-text-lg tmd-font-semibold tmd-leading-tight">
+                <BreadcrumbPage className="tmd-font-semibold">Расписание тренировок</BreadcrumbPage>
+              </h2>
+            </BreadcrumbItem>
+          </BreadcrumbList>
+        </Breadcrumb>
       </header>
-      <Card className="tmd-mb-4 tmd-shadow-none">
-        <CardContent className="tmd-p-3.5">
-          <form noValidate onSubmit={submit}>
-            <fieldset disabled={saving} className="tmd-m-0 tmd-min-w-0 tmd-border-0 tmd-p-0">
-              <div className="tmd-flex tmd-flex-wrap tmd-gap-2" role="group" aria-label="Режим расписания">
-                <Button type="button" size="sm" variant={draft.mode === "interval" ? "default" : "outline"}
-                  aria-pressed={draft.mode === "interval"} onClick={() => setDraft(old => ({ ...old, mode: "interval" }))}>
-                  По интервалу
-                </Button>
-                <Button type="button" size="sm" variant={draft.mode === "weekdays" ? "default" : "outline"}
-                  aria-pressed={draft.mode === "weekdays"} onClick={() => setDraft(old => ({ ...old, mode: "weekdays" }))}>
-                  По дням недели
-                </Button>
+      <form noValidate onSubmit={submit}>
+        <fieldset disabled={saving} className="tmd-m-0 tmd-min-w-0 tmd-border-0 tmd-p-0">
+          <div className="tmd-flex tmd-flex-wrap tmd-gap-2" role="group" aria-label="Режим расписания">
+            <Button type="button" size="sm" variant={draft.mode === "interval" ? "default" : "outline"}
+              aria-pressed={draft.mode === "interval"} onClick={() => setDraft(old => ({ ...old, mode: "interval" }))}>
+              По интервалу
+            </Button>
+            <Button type="button" size="sm" variant={draft.mode === "weekdays" ? "default" : "outline"}
+              aria-pressed={draft.mode === "weekdays"} onClick={() => setDraft(old => ({ ...old, mode: "weekdays" }))}>
+              По дням недели
+            </Button>
+          </div>
+          {draft.mode === "interval" ? (
+            <div className="tmd-mt-3">
+              <label className="tmd-block tmd-text-sm tmd-font-medium" htmlFor={id + "-interval"}>Интервал между тренировками (дни)</label>
+              <div className="tmd-mt-1 tmd-flex tmd-flex-wrap tmd-items-center tmd-gap-2">
+                <Input id={id + "-interval"} type="number" min={1} max={365} step={1} inputMode="numeric"
+                  className={field + " tmd-max-w-24"} value={intervalInput}
+                  onChange={event => {
+                    setIntervalInput(event.target.value);
+                    const number = Number(event.target.value);
+                    setDraft(old => ({ ...old, intervalDays: number }));
+                  }} />
+                {Number.isInteger(draft.intervalDays) && draft.intervalDays > 0 && draft.intervalDays <= 365 &&
+                  <span className={muted}>Дней отдыха: {draft.intervalDays - 1}</span>}
               </div>
-              {draft.mode === "interval" ? (
-                <div className="tmd-mt-3">
-                  <label className="tmd-block tmd-text-sm tmd-font-medium" htmlFor={id + "-interval"}>Интервал между тренировками (дни)</label>
-                  <div className="tmd-mt-1 tmd-flex tmd-flex-wrap tmd-items-center tmd-gap-2">
-                    <Input id={id + "-interval"} type="number" min={1} max={365} step={1} inputMode="numeric"
-                      className={field + " tmd-max-w-24"} value={intervalInput}
-                      onChange={event => {
-                        setIntervalInput(event.target.value);
-                        const number = Number(event.target.value);
-                        setDraft(old => ({ ...old, intervalDays: number }));
-                      }} />
-                    {Number.isInteger(draft.intervalDays) && draft.intervalDays > 0 && draft.intervalDays <= 365 &&
-                      <span className={muted}>Дней отдыха: {draft.intervalDays - 1}</span>}
-                  </div>
-                </div>
-              ) : (
-                <div className="tmd-mt-3 tmd-flex tmd-flex-wrap tmd-gap-1.5" role="group" aria-label="Дни тренировок">
-                  {WEEK.map(([day, label]) => {
-                    const selected = draft.weekdays.includes(day);
-                    return <Button key={day} type="button" size="sm" aria-pressed={selected}
-                      variant={selected ? "default" : "outline"} className="tmd-px-2"
-                      onClick={() => setDraft(old => ({ ...old, weekdays: selected
-                        ? old.weekdays.filter(x => x !== day) : [...old.weekdays, day] }))}>{label}</Button>;
-                  })}
-                </div>
-              )}
+            </div>
+          ) : (
+            <div className="tmd-mt-3 tmd-flex tmd-flex-wrap tmd-gap-1.5" role="group" aria-label="Дни тренировок">
+              {WEEK.map(([day, label]) => {
+                const selected = draft.weekdays.includes(day);
+                return <Button key={day} type="button" size="sm" aria-pressed={selected}
+                  variant={selected ? "default" : "outline"} className="tmd-px-2"
+                  onClick={() => setDraft(old => ({ ...old, weekdays: selected
+                    ? old.weekdays.filter(x => x !== day) : [...old.weekdays, day] }))}>{label}</Button>;
+              })}
+            </div>
+          )}
 
-              <label className="tmd-mt-3 tmd-block tmd-text-sm tmd-font-medium" htmlFor={id + "-start"}>Дата начала цикла</label>
-              <Input id={id + "-start"} className={field + " tmd-mt-1 tmd-max-w-48"} type="date" value={draft.startDate}
-                onChange={event => setDraft(old => ({ ...old, startDate: event.target.value }))} />
+          <label className="tmd-mt-3 tmd-block tmd-text-sm tmd-font-medium" htmlFor={id + "-start"}>Дата начала цикла</label>
+          <Input id={id + "-start"} className={field + " tmd-mt-1 tmd-max-w-48"} type="date" value={draft.startDate}
+            onChange={event => setDraft(old => ({ ...old, startDate: event.target.value }))} />
 
-              <div className="tmd-mb-2 tmd-mt-4 tmd-flex tmd-flex-wrap tmd-items-center tmd-justify-between tmd-gap-2">
-                <h4 className="tmd-m-0 tmd-font-semibold">Цикл тренировок</h4>
-                <Button type="button" size="sm" variant="outline" disabled={draft.steps.length >= 24}
-                  onClick={() => setDraft(old => ({ ...old, steps: [...old.steps, { muscle: "back", intensity: "heavy" }] }))}>
-                  <Plus aria-hidden="true" /> Шаг
-                </Button>
+          <div className="tmd-mb-2 tmd-mt-4 tmd-flex tmd-flex-wrap tmd-items-center tmd-justify-between tmd-gap-2">
+            <h4 className="tmd-m-0 tmd-font-semibold">Цикл тренировок</h4>
+            <Button type="button" size="sm" variant="outline" disabled={draft.steps.length >= 24}
+              onClick={() => setDraft(old => ({ ...old, steps: [...old.steps, { muscle: "back", intensity: "heavy" }] }))}>
+              <Plus aria-hidden="true" /> Шаг
+            </Button>
+          </div>
+          <ol className="tmd-m-0 tmd-list-none tmd-space-y-2 tmd-p-0">
+            {draft.steps.map((step, i) => <li key={i} className="tmd-flex tmd-flex-wrap tmd-items-center tmd-gap-1.5">
+              <span className="tmd-w-4 tmd-text-right tmd-text-xs tmd-tabular-nums tmd-text-muted-foreground">{i + 1}</span>
+              <div className="tmd-grid tmd-min-w-[168px] tmd-flex-1 tmd-grid-cols-2 tmd-gap-1.5">
+                <Select value={step.muscle} disabled={saving}
+                  onValueChange={value => editStep(i, { muscle: value as TrainingStep["muscle"] })}>
+                  <SelectTrigger className={field} aria-label={"Группа мышц, шаг " + (i + 1)}>
+                    <SelectValue />
+                  </SelectTrigger>
+                  <SelectContent portalContainer={portal} sideOffset={4} collisionPadding={8}>
+                    {MUSCLES.map(([value, name]) => <SelectItem key={value} value={value}>{name}</SelectItem>)}
+                  </SelectContent>
+                </Select>
+                <Select value={step.intensity} disabled={saving}
+                  onValueChange={value => editStep(i, { intensity: value as TrainingStep["intensity"] })}>
+                  <SelectTrigger className={field} aria-label={"Нагрузка, шаг " + (i + 1)}>
+                    <SelectValue />
+                  </SelectTrigger>
+                  <SelectContent portalContainer={portal} sideOffset={4} collisionPadding={8}>
+                    <SelectItem value="heavy">Тяжёлая</SelectItem>
+                    <SelectItem value="light">Лёгкая</SelectItem>
+                  </SelectContent>
+                </Select>
               </div>
-              <ol className="tmd-m-0 tmd-list-none tmd-space-y-2 tmd-p-0">
-                {draft.steps.map((step, i) => <li key={i} className="tmd-flex tmd-flex-wrap tmd-items-center tmd-gap-1.5">
-                  <span className="tmd-w-4 tmd-text-right tmd-text-xs tmd-tabular-nums tmd-text-muted-foreground">{i + 1}</span>
-                  <div className="tmd-grid tmd-min-w-[168px] tmd-flex-1 tmd-grid-cols-2 tmd-gap-1.5">
-                    <Select value={step.muscle} disabled={saving}
-                      onValueChange={value => editStep(i, { muscle: value as TrainingStep["muscle"] })}>
-                      <SelectTrigger className={field} aria-label={"Группа мышц, шаг " + (i + 1)}>
-                        <SelectValue />
-                      </SelectTrigger>
-                      <SelectContent portalContainer={portal} sideOffset={4} collisionPadding={8}>
-                        {MUSCLES.map(([value, name]) => <SelectItem key={value} value={value}>{name}</SelectItem>)}
-                      </SelectContent>
-                    </Select>
-                    <Select value={step.intensity} disabled={saving}
-                      onValueChange={value => editStep(i, { intensity: value as TrainingStep["intensity"] })}>
-                      <SelectTrigger className={field} aria-label={"Нагрузка, шаг " + (i + 1)}>
-                        <SelectValue />
-                      </SelectTrigger>
-                      <SelectContent portalContainer={portal} sideOffset={4} collisionPadding={8}>
-                        <SelectItem value="heavy">Тяжёлая</SelectItem>
-                        <SelectItem value="light">Лёгкая</SelectItem>
-                      </SelectContent>
-                    </Select>
-                  </div>
-                  <div className="tmd-ml-auto tmd-flex tmd-items-center">
-                    <Button type="button" size="icon" variant="ghost" className="tmd-h-8 tmd-w-8" disabled={!i}
-                      aria-label={"Шаг " + (i + 1) + " выше"} onClick={() => move(i, -1)}><ArrowUp aria-hidden="true" /></Button>
-                    <Button type="button" size="icon" variant="ghost" className="tmd-h-8 tmd-w-8" disabled={i === draft.steps.length - 1}
-                      aria-label={"Шаг " + (i + 1) + " ниже"} onClick={() => move(i, 1)}><ArrowDown aria-hidden="true" /></Button>
-                    <Button type="button" size="icon" variant="ghost" className="tmd-h-8 tmd-w-8" disabled={draft.steps.length === 1}
-                      aria-label={"Удалить шаг " + (i + 1)} onClick={() =>
-                        setDraft(old => ({ ...old, steps: old.steps.filter((_, n) => n !== i) }))}><Trash2 aria-hidden="true" /></Button>
-                  </div>
+              <div className="tmd-ml-auto tmd-flex tmd-items-center">
+                <Button type="button" size="icon" variant="ghost" className="tmd-h-8 tmd-w-8" disabled={!i}
+                  aria-label={"Шаг " + (i + 1) + " выше"} onClick={() => move(i, -1)}><ArrowUp aria-hidden="true" /></Button>
+                <Button type="button" size="icon" variant="ghost" className="tmd-h-8 tmd-w-8" disabled={i === draft.steps.length - 1}
+                  aria-label={"Шаг " + (i + 1) + " ниже"} onClick={() => move(i, 1)}><ArrowDown aria-hidden="true" /></Button>
+                <Button type="button" size="icon" variant="ghost" className="tmd-h-8 tmd-w-8" disabled={draft.steps.length === 1}
+                  aria-label={"Удалить шаг " + (i + 1)} onClick={() =>
+                    setDraft(old => ({ ...old, steps: old.steps.filter((_, n) => n !== i) }))}><Trash2 aria-hidden="true" /></Button>
+              </div>
+            </li>)}
+          </ol>
+
+          {next.length > 0 && (
+            <div className="tmd-mt-4 tmd-rounded-md tmd-bg-secondary tmd-p-3">
+              <h4 className="tmd-m-0 tmd-text-sm tmd-font-semibold">Ближайшие тренировки</h4>
+              <ul className="tmd-mb-0 tmd-mt-1 tmd-list-none tmd-space-y-1 tmd-p-0 tmd-text-sm">
+                {next.map(event => <li key={event.date} className="tmd-flex tmd-flex-wrap tmd-gap-x-2">
+                  <time dateTime={event.date} className="tmd-min-w-20 tmd-text-muted-foreground">{formatScheduleDate(event.date)}</time>
+                  <span>{trainingLabel(event.step)}</span>
                 </li>)}
-              </ol>
-
-              {next.length > 0 && (
-                <div className="tmd-mt-4 tmd-rounded-md tmd-bg-secondary tmd-p-3">
-                  <h4 className="tmd-m-0 tmd-text-sm tmd-font-semibold">Ближайшие тренировки</h4>
-                  <ul className="tmd-mb-0 tmd-mt-1 tmd-list-none tmd-space-y-1 tmd-p-0 tmd-text-sm">
-                    {next.map(event => <li key={event.date} className="tmd-flex tmd-flex-wrap tmd-gap-x-2">
-                      <time dateTime={event.date} className="tmd-min-w-20 tmd-text-muted-foreground">{formatScheduleDate(event.date)}</time>
-                      <span>{trainingLabel(event.step)}</span>
-                    </li>)}
-                  </ul>
-                </div>
-              )}
-              {error && <p role="alert" className="tmd-text-sm tmd-text-destructive">{error}</p>}
-              <div className="tmd-mt-3 tmd-flex tmd-flex-wrap tmd-justify-end tmd-gap-2">
-                <Button type="button" variant="ghost" onClick={onCancel}>Отмена</Button>
-                <Button type="submit">{saving ? "Сохраняю…" : "Сохранить"}</Button>
-              </div>
-            </fieldset>
-          </form>
-        </CardContent>
-      </Card>
+              </ul>
+            </div>
+          )}
+          {error && <p role="alert" className="tmd-text-sm tmd-text-destructive">{error}</p>}
+          <div className="tmd-mt-3 tmd-flex tmd-flex-wrap tmd-justify-end tmd-gap-2">
+            <Button type="button" variant="ghost" onClick={onCancel}>Отмена</Button>
+            <Button type="submit">{saving ? "Сохраняю…" : "Сохранить"}</Button>
+          </div>
+        </fieldset>
+      </form>
     </>
   );
 }

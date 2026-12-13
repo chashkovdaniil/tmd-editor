@@ -46,7 +46,7 @@ const AccordionContent = React.forwardRef<
 >(({ className, children, ...props }, ref) => (
   <AccordionPrimitive.Content
     ref={ref}
-    className="tmd-overflow-hidden tmd-text-sm"
+    className="tmd-accordion-motion tmd-overflow-hidden tmd-text-sm"
     {...props}
   >
     <div className={cn("tmd-pb-3 tmd-pt-0", className)}>{children}</div>

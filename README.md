@@ -198,7 +198,7 @@ Feel free to send your suggestions and feedback — the plugin is actively devel
 
 ### SQLite screen components
 
-`main.tmd` uses the shadcn/ui New York registry Accordion, Collapsible, Card, Button, Badge, Table, Input and Select
+`main.tmd` uses the shadcn/ui New York registry Accordion, Collapsible, Card, Button, Badge, Table, Input, Select, Breadcrumb and Separator
 components vendored under `src/components/shadcn/`. Their theme maps to
 Obsidian's CSS variables in `src/styles/main-shadcn.css`. The build embeds the
 compiled CSS in `main.js`; Tailwind is prefixed and scoped to this view, with
@@ -210,7 +210,8 @@ no Preflight/reset. The existing JSON editor is not affected.
 The gear button in `main.tmd` opens a separate schedule screen. Back returns
 to the same expanded sections; it keeps the unsaved draft until **Отмена** is
 pressed or the file is closed. **Сохранить** stores the plan and goes back.
-The transitions respect the system's reduced-motion preference. Pick an interval (3 days
+The top bar uses Breadcrumb, Separator and Button. Page transitions and
+list expansion/collapse respect the system's reduced-motion preference. Pick an interval (3 days
 means two full rest days between sessions) or one or more weekdays. The chosen
 start date anchors step 1; in weekday mode the first step occurs on the first
 selected weekday on or after that date. The cycle advances on scheduled dates,
