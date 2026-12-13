@@ -41,7 +41,7 @@ function MonthList({ months, openNewest = false }: { months: Year; openNewest?: 
   return (
     <Accordion type="multiple" defaultValue={initial} className="tmd-w-full">
       {sorted.map(([month, rows]) => (
-        <AccordionItem key={month} value={String(month)}>
+        <AccordionItem key={month} value={String(month)} className="tmd-border-b-0">
           <AccordionTrigger><AccordionLabel title={MONTHS[month - 1]} count={rows.length} /></AccordionTrigger>
           <AccordionContent className="tmd-pb-2">
             <ul className="tmd-m-0 tmd-list-none tmd-px-2 tmd-py-0">
@@ -85,7 +85,7 @@ export function WorkoutArchive({ workouts }: { workouts: WorkoutListRow[] | null
         <section aria-label="Архив по годам" className="tmd-mt-6">
           <Accordion type="multiple" defaultValue={openArchiveYear} className="tmd-w-full">
             {history.map(([year, months]) => (
-              <AccordionItem key={year} value={String(year)}>
+              <AccordionItem key={year} value={String(year)} className="tmd-border-b-0">
                 <AccordionTrigger>
                   <AccordionLabel title={year} count={[...months.values()].reduce((sum, rows) => sum + rows.length, 0)} />
                 </AccordionTrigger>

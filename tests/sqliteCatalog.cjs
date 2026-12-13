@@ -413,6 +413,14 @@ test("main.tmd shows all workouts with the current year's months above nested ar
     assert.ok(currentMarkup.indexOf("Вечерняя") < currentMarkup.indexOf("Утренняя"));
     assert.doesNotMatch(currentMarkup, /Мартовская 0</, "collapsed months are not mounted until opened");
     const oldMarkup = markup.slice(archive);
+    for (const section of [currentMarkup, oldMarkup]) {
+      const items = section.match(/<div[^>]*data-slot="accordion-item"[^>]*>/g) ?? [];
+      assert.ok(items.length >= 2);
+      for (const item of items) {
+        assert.match(item, /\btmd-border-b-0\b/);
+        assert.doesNotMatch(item, /\btmd-border-b(?=[ "])/);
+      }
+    }
     assert.ok(oldMarkup.indexOf(String(year - 1)) < oldMarkup.indexOf(String(year - 2)));
     assert.match(oldMarkup, /aria-expanded="false"/);
     assert.doesNotMatch(oldMarkup, /Архив за декабрь|Архив за февраль|Старая/);
