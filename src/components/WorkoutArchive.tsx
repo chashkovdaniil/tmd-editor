@@ -56,12 +56,11 @@ export function WorkoutArchive({ workouts }: { workouts: WorkoutListRow[] | null
   const history = [...years.entries()].filter(([year]) => year !== currentYear).sort(([a], [b]) => b - a);
   return (
     <>
-      <section>
-        <h3>Текущий год · {currentYear}</h3>
-        {current ? <MonthList months={current} openNewest /> : <p>
-          {workouts.length ? "За текущий год записей нет." : "В SQLite пока нет тренировок."}
-        </p>}
-      </section>
+      {current ? (
+        <section aria-label="Тренировки этого года" style={{ marginTop: 16 }}>
+          <MonthList months={current} openNewest />
+        </section>
+      ) : workouts.length === 0 && <p>В SQLite пока нет тренировок.</p>}
       {history.length > 0 && (
         <section>
           <h3>Архив по годам</h3>

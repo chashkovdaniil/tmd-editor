@@ -395,10 +395,13 @@ test("main.tmd shows all workouts with the current year's months above nested ar
     assert.equal(mounted.props.workouts[0].id, 6);
     assert.equal(mounted.props.workouts[1].id, 5);
     const markup = renderToStaticMarkup(mounted);
-    const start = markup.indexOf("Текущий год");
+    assert.doesNotMatch(markup, /Текущий год/);
+    const start = markup.indexOf('<section aria-label="Тренировки этого года"');
     const archive = markup.indexOf("Архив по годам");
     assert.ok(start !== -1 && archive > start);
-    const currentMarkup = markup.slice(start, archive);
+    const currentMarkup = markup.slice(start, markup.indexOf("</section>", start));
+    assert.ok(!currentMarkup.includes('<strong>' + year + '</strong>'));
+    assert.doesNotMatch(currentMarkup, /<h[1-6]/);
     assert.match(currentMarkup, /<details open=""[^>]*><summary[^>]*><strong>Декабрь/);
     assert.ok(currentMarkup.indexOf("Декабрь") < currentMarkup.indexOf("Август"));
     assert.ok(currentMarkup.indexOf("Август") < currentMarkup.indexOf("Март"));

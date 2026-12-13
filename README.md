@@ -59,7 +59,7 @@ and `PRAGMA foreign_key_check` has no rows. The v2 script adds tables without
 rewriting the catalog rows.
 
 The marked `main.tmd` only reads the neighboring database. It lists all SQLite
-workouts newest first. The current year shows months directly (with the newest
+workouts newest first. The current year shows months without a year heading (with the newest
 populated month initially open); the archive below it groups other years into
 collapsible years and months. **Схема SQLite** opens the schema and up to 20
 sample rows per table. **Обновить** rereads the file. The view does not write
