@@ -99,3 +99,43 @@ export function upcomingTraining(plan: TrainingSchedule, from = localDateKey(), 
   }
   return events;
 }
+
+interface WorkoutTitle {
+  name: string;
+  group: string;
+  intensity: Intensity | "";
+}
+
+// Retain free-form names from older workouts. Only interpret known trailing
+// components of the same " · " label used by the schedule.
+export function parseWorkoutTitle(title: string | null, groups: string[]): WorkoutTitle {
+  const parts = (title ?? "").split(" · ");
+  const last = parts[parts.length - 1].toLowerCase().replace(/ё/g, "е");
+  const intensity = last === "легкая" ? "light" : last === "тяжелая" ? "heavy" : "";
+  if (intensity) parts.pop();
+  const group = groups.includes(parts[parts.length - 1]) ? parts.pop()! : "";
+  return { name: parts.join(" · "), group, intensity };
+}
+
+export function formatWorkoutTitle({ name, group, intensity }: WorkoutTitle) {
+  const load = intensity === "light" ? "лёгкая" : intensity === "heavy" ? "тяжёлая" : "";
+  const prefix = [name.trim(), group].filter(Boolean).join(" · ");
+  if (!prefix) return load ? load[0].toUpperCase() + load.slice(1) : null;
+  return load ? prefix + " · " + load : prefix;
+}
+
+// A scheduled "Грудь" also matches an imported "Грудь, трицепс".
+// Ignore a custom prefix, copy number and the original filename's status emoji.
+export function plannedWorkoutSource(
+  workouts: { id: number; date: string; title: string | null }[], step: TrainingStep, date: string,
+) {
+  const normalize = (text: string) => text.toLowerCase().replace(/ё/g, "е").trim();
+  const expected = normalize(trainingLabel(step));
+  return workouts.filter(row => {
+    if (!row.title || row.date > date) return false;
+    const parts = normalize(row.title).split(/\s*·\s*/);
+    const intensity = parts.pop();
+    const group = parts.pop()?.split(",")[0].replace(/^([🤢🏠✈️]\s*)+/u, "").replace(/\s+№\d+$/, "").trim();
+    return group + " · " + intensity === expected;
+  }).sort((a, b) => b.date.localeCompare(a.date) || b.id - a.id)[0];
+}

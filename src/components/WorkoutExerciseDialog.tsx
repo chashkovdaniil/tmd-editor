@@ -56,7 +56,7 @@ export function WorkoutExerciseDialog({ action, loadCatalog, onClose, onConfirm 
             value={value} onChange={event => setValue(event.target.value)} />
         )}
         {action.kind === "remove" && (
-          <p className="tmd-mb-4 tmd-text-sm">«{action.exercise.name}» и его подходы будут удалены из этой тренировки после сохранения.</p>
+          <p className="tmd-mb-4 tmd-text-sm">«{action.exercise.name}» и его подходы будут удалены из этой тренировки.</p>
         )}
         <div className="tmd-flex tmd-justify-end tmd-gap-2">
           <Button type="button" variant="outline" onClick={onClose}>Отмена</Button>

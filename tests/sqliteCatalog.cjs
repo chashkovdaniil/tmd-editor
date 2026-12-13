@@ -308,6 +308,7 @@ test("opening main.tmd reads its sibling schema and sample rows without writing"
   files.set(dbPath, replacement);
   await view.onLoadFile(file);
   const { objects } = viewState(view).props;
+  assert.equal(viewState(view).props.catalog.groups.length, 0);
   const quoted = objects.find(o => o.name === 'has "quotes"');
   assert.equal(quoted.preview.rows.length, 20);
   assert.equal(quoted.preview.hasMore, true);
@@ -758,4 +759,287 @@ test("SQLite workout saves insertion order, occurrence-only rename and notes, an
       assert.equal(saved.exec("SELECT count(*) FROM exercises WHERE name='Жим'")[0].values[0][0],1);
     } finally { saved.close(); }
   } finally { db.close(); }
+});
+
+test("dashboard lists all muscle groups including unused groups beyond the schema preview", async () => {
+  const SQL = await initSqlJs();
+  const db = new SQL.Database();
+  try {
+    db.run(sqlFile("catalog-v1.sql"));
+    db.run(sqlFile("workouts-v2.sql"));
+    const names = Array.from({ length: 25 }, (_, i) => "Группа " + (i + 1));
+    for (const name of names) db.run("INSERT INTO muscle_groups (name) VALUES (?)", [name]);
+    db.run("INSERT INTO exercises (name, muscle_group_id) VALUES ('Тяга', 1)");
+    const bytes = Uint8Array.from(db.export()).buffer;
+    const fixture = loadPlugin(new Map([[catalogPath, bytes]]), ["Тренировки"], await bundleForViews());
+    await fixture.plugin.onload();
+    await fixture.fireReady();
+    const view = fixture.createView();
+    await view.onLoadFile({ name: "main.tmd", parent: fixture.folders[0], path: mainPath });
+    assert.deepEqual(Array.from(viewState(view).props.catalog.groups, row => row.name), names.sort());
+    assert.equal(fixture.files.get(catalogPath), bytes);
+  } finally { db.close(); }
+});
+
+test("first explicit save inserts a workout, its exercises and sets together, then edits use the assigned ID", async () => {
+  const fixture = loadPlugin(new Map(), ["Тренировки"], await bundleForViews());
+  await fixture.plugin.onload();
+  await fixture.fireReady();
+  const view = fixture.createView();
+  await view.onLoadFile({ name: "main.tmd", parent: fixture.folders[0], path: mainPath });
+  const { onSaveSets, loadWorkout } = viewState(view).props;
+  const before = fixture.files.get(catalogPath);
+  const draft = { id: 0, date: "2026-12-13", title: "Спина", notes: null, exercises: [] };
+  const exercises = [{ id: -1, name: "Тяга", notes: "С паузой" }];
+  const set = { id: -2, position: 1, weightKg: 12.5, reps: 8 };
+  const changes = [{ exerciseId: -1, sets: [set] }];
+  await assert.rejects(onSaveSets(draft, [], []), /Добавьте упражнение/);
+  await assert.rejects(onSaveSets({ ...draft, date: "2026-02-29" }, changes, exercises), /Некорректные данные/);
+  await assert.rejects(onSaveSets(draft, [{ exerciseId: -1, sets: [{ ...set, reps: -1 }] }], exercises), /подходов/);
+  fixture.files.set(catalogPath + "-wal", new ArrayBuffer(16));
+  await assert.rejects(onSaveSets(draft, changes, exercises), /открыт журнал/);
+  fixture.files.delete(catalogPath + "-wal");
+  assert.equal(fixture.files.get(catalogPath), before);
+
+  const first = await onSaveSets(draft, changes, exercises);
+  assert.ok(first.id > 0);
+  assert.equal(first.date, draft.date);
+  assert.equal(first.title, draft.title);
+  assert.equal(first.exercises[0].name, "Тяга");
+  assert.equal(first.exercises[0].notes, "С паузой");
+  assert.equal(first.exercises[0].sets[0].weightKg, 12.5);
+  assert.equal(first.exercises[0].sets[0].reps, 8);
+  const occurrence = first.exercises[0];
+  const saved = await onSaveSets(first, [{ exerciseId: occurrence.id, sets: [{ ...occurrence.sets[0], reps: 10 }] }]);
+  assert.equal(saved.id, first.id);
+  const second = await onSaveSets({ ...draft, title: null }, changes, exercises);
+  assert.notEqual(second.id, first.id);
+  assert.equal(second.title, null);
+  assert.equal((await loadWorkout(first.id)).exercises[0].sets[0].reps, 10);
+  const SQL = await initSqlJs();
+  const db = new SQL.Database(new Uint8Array(fixture.files.get(catalogPath)));
+  try {
+    assert.deepEqual(db.exec("PRAGMA foreign_key_check"), []);
+    assert.deepEqual(db.exec("SELECT (SELECT count(*) FROM workouts), (SELECT count(*) FROM exercises)")[0].values, [[2, 1]]);
+  } finally { db.close(); }
+});
+
+test("catalog edits preserve aliases, workout references and ordered history across repeated occurrences", async () => {
+  const SQL = await initSqlJs();
+  const db = new SQL.Database();
+  db.run(sqlFile("catalog-v1.sql"));
+  db.run(sqlFile("workouts-v2.sql"));
+  db.run(`
+    INSERT INTO muscle_groups VALUES (2,'Руки'), (5,'Спина');
+    INSERT INTO exercises VALUES (4,'Тяга',2,90,'["Тяга блока"]'), (6,'Жим',NULL,NULL,'[]');
+    INSERT INTO workouts (id, workout_date) VALUES (10,'2026-02-01'), (20,'2026-02-01'), (30,'2025-11-18');
+    INSERT INTO workout_exercises (id, workout_id, exercise_id, position) VALUES
+      (1,10,4,2), (2,10,4,1), (3,20,4,1), (4,30,4,1), (5,10,6,3);
+    INSERT INTO workout_sets (workout_exercise_id, position, weight_kg, reps) VALUES
+      (1,1,80,5), (2,2,70.5,6), (2,1,0,9), (3,1,NULL,NULL), (3,2,NULL,10), (3,3,200,0), (3,4,300,NULL), (4,1,50,NULL), (5,1,1,5);
+  `);
+  const original = Uint8Array.from(db.export()).buffer;
+  db.close();
+  const fixture = loadPlugin(new Map([[catalogPath, original]]), ["Тренировки"], await bundleForViews());
+  await fixture.plugin.onload();
+  await fixture.fireReady();
+  const view = fixture.createView();
+  await view.onLoadFile({ name: "main.tmd", parent: fixture.folders[0], path: mainPath });
+  const { catalog, loadHistory, onSaveCatalogItem, loadWorkout } = viewState(view).props;
+  const item = catalog.exercises.find(row => row.id === 4);
+  const group = catalog.groups.find(row => row.id === 5);
+  const expected = [
+    { id: 10, date: "2026-02-01", sets: [{ weightKg: 0, reps: 9 }, { weightKg: 70.5, reps: 6 }, { weightKg: 80, reps: 5 }] },
+  ];
+  assert.deepEqual(JSON.parse(JSON.stringify(await loadHistory(4))), expected);
+  // The other exercise has only one completed set in the same workout.
+  assert.equal((await loadHistory(6)).length, 0);
+  assert.equal((await loadHistory(99)).length, 0);
+  // Preserve all rows in the workout editor, even those excluded from the chart.
+  const unfiltered = (await loadWorkout(20)).exercises[0].sets;
+  assert.equal(unfiltered.length, 4);
+  assert.equal(unfiltered[2].reps, 0);
+  assert.equal(unfiltered[3].reps, null);
+  assert.equal(unfiltered[3].weightKg, 300);
+  assert.equal(fixture.files.get(catalogPath), original);
+  await Promise.all([
+    onSaveCatalogItem(group, { ...group, name: "Спина и бицепс" }),
+    onSaveCatalogItem(item, { ...item, name: "Тяга к поясу", groupId: 5, oneRepMax: 97.5 }),
+  ]);
+  assert.equal((await loadWorkout(10)).exercises[0].muscleGroup, "Спина и бицепс");
+  assert.deepEqual(JSON.parse(JSON.stringify(await loadHistory(4))), expected);
+  const saved = new SQL.Database(new Uint8Array(fixture.files.get(catalogPath)));
+  try {
+    assert.deepEqual(saved.exec("SELECT * FROM exercises WHERE id=4")[0].values,
+      [[4, "Тяга к поясу", 5, 97.5, '["Тяга блока"]']]);
+    assert.deepEqual(saved.exec("PRAGMA foreign_key_check"), []);
+  } finally { saved.close(); }
+  const bytes = fixture.files.get(catalogPath);
+  await assert.rejects(onSaveCatalogItem(item, item), /изменилась/);
+  await assert.rejects(onSaveCatalogItem(group, group), /изменилась/);
+  assert.equal(fixture.files.get(catalogPath), bytes);
+});
+
+test("create items in an empty catalog and reject duplicates, invalid values and unsafe writes", async () => {
+  const fixture = loadPlugin(new Map(), ["Тренировки"], await bundleForViews());
+  await fixture.plugin.onload();
+  await fixture.fireReady();
+  const view = fixture.createView();
+  await view.onLoadFile({ name: "main.tmd", parent: fixture.folders[0], path: mainPath });
+  const { onSaveCatalogItem, loadCatalog } = viewState(view).props;
+  const group = { id: 0, name: "Ноги" };
+  const exercise = { id: 0, name: "Выпады", groupId: 1, oneRepMax: null };
+  await onSaveCatalogItem(group, group);
+  await onSaveCatalogItem(exercise, exercise);
+  assert.equal((await loadCatalog())[0].category, "Ноги");
+  const bytes = fixture.files.get(catalogPath);
+  await assert.rejects(onSaveCatalogItem(group, group), /название уже есть/);
+  await assert.rejects(onSaveCatalogItem(exercise, exercise), /название уже есть/);
+  await assert.rejects(onSaveCatalogItem(group, exercise), /тип записи/);
+  await assert.rejects(onSaveCatalogItem(group, { ...group, name: " " }), /название/);
+  await assert.rejects(onSaveCatalogItem(exercise, { ...exercise, name: "Жим", groupId: 7 }), /Группа/);
+  await assert.rejects(onSaveCatalogItem(exercise, { ...exercise, name: "Жим", oneRepMax: -1 }), /1RM/);
+  fixture.files.set(catalogPath + "-journal", new ArrayBuffer(16));
+  await assert.rejects(onSaveCatalogItem(exercise, { ...exercise, name: "Жим" }), /журнал/);
+  assert.equal(fixture.files.get(catalogPath), bytes);
+});
+
+test("workout date and title edits preserve history and commit atomically with set changes", async () => {
+  const fixture = loadPlugin(new Map(), ["Тренировки"], await bundleForViews());
+  await fixture.plugin.onload();
+  await fixture.fireReady();
+  const view = fixture.createView();
+  await view.onLoadFile({ name: "main.tmd", parent: fixture.folders[0], path: mainPath });
+  const { onSaveSets, loadWorkout, loadHistory } = viewState(view).props;
+  const draft = { id: 0, date: "2026-12-13", title: null, notes: null, exercises: [] };
+  const initial = { date: "2026-12-12", title: "Спина · тяжёлая" };
+  const original = await onSaveSets(draft, [
+    { exerciseId: -1, sets: [
+      { id: -2, position: 1, weightKg: 35, reps: 12 },
+      { id: -3, position: 2, weightKg: 40, reps: 8 },
+    ] },
+  ], [{ id: -1, name: "Тяга", notes: "С паузой" }], initial);
+  assert.equal(original.date, initial.date);
+  assert.equal(original.title, initial.title);
+
+  const update = { date: "2027-01-03", title: "Спина · лёгкая" };
+  const edited = await onSaveSets(original, [], undefined, update);
+  assert.equal(edited.id, original.id);
+  assert.equal(edited.date, update.date);
+  assert.equal(edited.title, update.title);
+  assert.deepEqual(edited.exercises, original.exercises);
+  assert.equal((await loadHistory(1))[0].date, update.date);
+
+  const before = fixture.files.get(catalogPath);
+  await assert.rejects(onSaveSets(original, [], undefined, initial), /Тренировка изменилась/);
+  for (const invalid of [{ date: "2027-02-29" }, { title: " " }, { title: "A\nB" }]) {
+    await assert.rejects(onSaveSets(edited, [], undefined, { ...update, ...invalid }), /Некорректные данные/);
+  }
+  const exercise = edited.exercises[0];
+  const change = reps => [{ exerciseId: exercise.id, sets: [{ ...exercise.sets[0], reps }] }];
+  await assert.rejects(onSaveSets(edited, change(-1), undefined, initial), /подходов/);
+  assert.equal(fixture.files.get(catalogPath), before);
+  const saved = await onSaveSets(edited, change(10), undefined, { ...initial, title: null });
+  assert.equal(saved.date, initial.date);
+  assert.equal(saved.title, null);
+  assert.equal(saved.exercises[0].sets[0].reps, 10);
+  assert.equal((await loadHistory(1)).length, 0);
+  assert.deepEqual(await loadWorkout(original.id), saved);
+});
+
+test("delete just the selected workout and its rows, preserving the shared catalog and same-day history", async () => {
+  const SQL = await initSqlJs();
+  const db = new SQL.Database();
+  db.run(sqlFile("catalog-v1.sql"));
+  db.run(sqlFile("workouts-v2.sql"));
+  db.run(`
+    INSERT INTO muscle_groups VALUES (2,'Руки');
+    INSERT INTO exercises VALUES (4,'Тяга',2,90,'[]');
+    INSERT INTO workouts (id, workout_date) VALUES (10,'2026-02-01'), (20,'2026-02-01');
+    INSERT INTO workout_exercises (id, workout_id, exercise_id, position) VALUES
+      (1,10,4,1), (2,10,4,2), (3,20,4,1);
+    INSERT INTO workout_sets (workout_exercise_id, position, weight_kg, reps) VALUES
+      (1,1,80,5), (2,1,75,NULL), (3,1,70,6);
+  `);
+  const original = Uint8Array.from(db.export()).buffer;
+  db.run("CREATE TABLE ratings (workout INTEGER REFERENCES workouts(id) ON DELETE CASCADE); INSERT INTO ratings VALUES (10)");
+  const extended = Uint8Array.from(db.export()).buffer;
+  db.close();
+
+  const fixture = loadPlugin(new Map([[catalogPath, original]]), ["Тренировки"], await bundleForViews());
+  await fixture.plugin.onload();
+  await fixture.fireReady();
+  const view = fixture.createView();
+  await view.onLoadFile({ name: "main.tmd", parent: fixture.folders[0], path: mainPath });
+  const { loadWorkout, loadHistory, onDeleteWorkout, onSaveSets } = viewState(view).props;
+  const first = await loadWorkout(10);
+  const second = await loadWorkout(20);
+
+  fixture.files.set(catalogPath, extended);
+  await assert.rejects(onDeleteWorkout(first), /Нестандартные связи/);
+  assert.equal(fixture.files.get(catalogPath), extended);
+  fixture.files.set(catalogPath, original);
+  await assert.rejects(onDeleteWorkout({ ...first, id: 0 }), /изменилась/);
+  const updated = await onSaveSets(first, [], undefined, { title: "Тяга", date: first.date });
+  const changed = fixture.files.get(catalogPath);
+  await assert.rejects(onDeleteWorkout(first), /изменилась/);
+  assert.equal(fixture.files.get(catalogPath), changed);
+
+  await onDeleteWorkout(updated);
+  assert.equal(await loadWorkout(10), null);
+  assert.deepEqual(await loadWorkout(20), second);
+  assert.equal((await loadHistory(4)).length, 0);
+  await assert.rejects(onDeleteWorkout(updated), /изменилась/);
+  const saved = new SQL.Database(new Uint8Array(fixture.files.get(catalogPath)));
+  try {
+    assert.deepEqual(saved.exec("PRAGMA foreign_key_check"), []);
+    for (const table of ["workouts", "workout_exercises", "workout_sets", "exercises", "muscle_groups"]) {
+      assert.equal(saved.exec(`SELECT count(*) FROM ${table}`)[0].values[0][0], 1, table);
+    }
+  } finally { saved.close(); }
+});
+
+test("set hints use the last eligible earlier workout per exercise and intensity with original positions", async () => {
+  const SQL = await initSqlJs();
+  const db = new SQL.Database();
+  db.run(sqlFile("catalog-v1.sql"));
+  db.run(sqlFile("workouts-v2.sql"));
+  db.run(`
+    INSERT INTO exercises (id, name) VALUES (1,'Тяга'), (2,'Брусья');
+    INSERT INTO workouts (id, workout_date, title) VALUES
+      (1,'2026-03-01','Лёгкая'), (2,'2026-03-02','Утро · Спина, бицепс · ЛЕГКАЯ'),
+      (3,'2026-03-03','Спина · тяжёлая'), (4,'2026-03-04','Спина'),
+      (5,'2026-03-05','Лёгкая'), (6,'2026-03-06','Грудь · лёгкая'),
+      (7,'2026-03-07','Спина · лёгкая'), (8,'2026-03-08','Лёгкая');
+    INSERT INTO workout_exercises (id, workout_id, exercise_id, position) VALUES
+      (1,1,1,1), (2,1,2,2), (3,2,1,2), (4,2,1,1), (5,3,1,1), (6,4,1,1),
+      (7,5,1,1), (8,6,1,1), (9,7,1,1), (10,8,1,1);
+    INSERT INTO workout_sets (workout_exercise_id, position, weight_kg, reps) VALUES
+      (1,1,15,12), (1,2,20,12), (2,1,NULL,10), (2,2,0,9),
+      (4,1,25,10), (4,2,60,0), (4,4,70,NULL), (3,2,30,8),
+      (5,1,50,5), (5,2,55,4), (6,1,60,5), (6,2,65,4),
+      (7,1,40,9), (7,2,45,NULL), (8,1,75,8), (8,2,80,6),
+      (9,1,90,2), (9,2,95,2), (10,1,100,2), (10,2,110,1);
+  `);
+  const original = Uint8Array.from(db.export()).buffer;
+  db.close();
+  const fixture = loadPlugin(new Map([[catalogPath, original]]), ["Тренировки"], await bundleForViews());
+  await fixture.plugin.onload();
+  await fixture.fireReady();
+  const view = fixture.createView();
+  await view.onLoadFile({ name: "main.tmd", parent: fixture.folders[0], path: mainPath });
+  const { loadPreviousSets } = viewState(view).props;
+  const before = fixture.reads();
+  const light = await loadPreviousSets("2026-03-07", "light", 6);
+  assert.equal(fixture.reads(), before + 1);
+  assert.deepEqual(JSON.parse(JSON.stringify(light)), {
+    1: [{ position: 1, weightKg: 25, reps: 10 }, { position: 6, weightKg: 30, reps: 8 }],
+    2: [{ position: 1, weightKg: null, reps: 10 }, { position: 2, weightKg: 0, reps: 9 }],
+  });
+  const heavy = await loadPreviousSets("2026-03-07", "heavy", 0);
+  assert.deepEqual(JSON.parse(JSON.stringify(heavy)), {
+    1: [{ position: 1, weightKg: 50, reps: 5 }, { position: 2, weightKg: 55, reps: 4 }],
+  });
+  assert.equal(Object.keys(await loadPreviousSets("2026-03-01", "light", 0)).length, 0);
+  assert.equal(fixture.files.get(catalogPath), original);
 });

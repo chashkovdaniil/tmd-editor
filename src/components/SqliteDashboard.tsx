@@ -1,12 +1,14 @@
 import * as React from "react";
+import type { WorkoutMetadata } from "./WorkoutMetadataDialog";
 import type { ExerciseDraft, SetChanges } from "../workoutSetDraft";
 import type { CatalogExercise } from "../exerciseCatalog";
 import { ChevronDown, Database, Settings } from "lucide-react";
 import { SQLITE_PREVIEW_LIMIT, type SchemaObject, type WorkoutDetails, type WorkoutListRow } from "../sqliteCatalog";
-import { DetailsEmpty, WorkoutPage } from "./WorkoutDetails";
+import { CatalogMenu, WorkoutCatalog, type CatalogSection, type CatalogProps } from "./WorkoutCatalog";
+import { DetailsEmpty, DetailsIcon, WorkoutPage, type LoadPreviousSets } from "./WorkoutDetails";
 import { WorkoutArchive } from "./WorkoutArchive";
 import { formatScheduleDate, TrainingScheduleSettings } from "./TrainingScheduleSettings";
-import { trainingLabel, upcomingTraining, type TrainingSchedule } from "../trainingSchedule";
+import { localDateKey, plannedWorkoutSource, trainingLabel, upcomingTraining, type TrainingSchedule } from "../trainingSchedule";
 import { Button } from "./shadcn/button";
 import { Card } from "./shadcn/card";
 import { Alert, AlertDescription } from "./shadcn/alert";
@@ -115,25 +117,31 @@ function SchemaPanel({ path, version, objects }: { path: string; version: number
   );
 }
 
-export function SqliteDashboard({ path, version, objects, workouts, syncError, schedule, onSaveSchedule, loadWorkout, onSaveSets, loadCatalog }: {
+export function SqliteDashboard({ workoutFlush, path, version, objects, catalog, loadHistory, onSaveCatalogItem, workouts, syncError, schedule, onSaveSchedule, loadWorkout, onDeleteWorkout, onSaveSets, loadCatalog, loadPreviousSets }: {
+  workoutFlush: { current?: () => Promise<void> };
   path: string;
   version: number;
   objects: SchemaObject[];
   workouts: WorkoutListRow[] | null;
   syncError?: string;
   schedule: TrainingSchedule | null;
+  loadPreviousSets: LoadPreviousSets;
   loadWorkout: (id: number) => Promise<WorkoutDetails | null>;
-  onSaveSets: (baseline: WorkoutDetails, changes: SetChanges, exercises?: ExerciseDraft[]) => Promise<WorkoutDetails>;
+  onDeleteWorkout: (baseline: WorkoutDetails) => Promise<void>;
+  onSaveSets: (baseline: WorkoutDetails, changes: SetChanges, exercises?: ExerciseDraft[], metadata?: WorkoutMetadata) => Promise<WorkoutDetails>;
   loadCatalog: () => Promise<CatalogExercise[]>;
   onSaveSchedule: (plan: TrainingSchedule) => Promise<void>;
-}) {
+} & CatalogProps) {
   const [savedSchedule, setSavedSchedule] = React.useState(schedule);
-  type Page = "workouts" | "settings" | "workout";
+  type Page = CatalogSection | "workouts" | "settings" | "workout";
   const [page, setPage] = React.useState<Page>("workouts");
   const [motion, setMotion] = React.useState<"forward" | "back">();
   const [hasSettings, setHasSettings] = React.useState(false);
   const [selectedWorkout, setSelectedWorkout] = React.useState<WorkoutListRow | null>(null);
   const [details, setDetails] = React.useState<WorkoutDetails | null>();
+  const [template, setTemplate] = React.useState<WorkoutDetails>();
+  const [starting, setStarting] = React.useState(false);
+  const [startError, setStartError] = React.useState(false);
   const [detailsError, setDetailsError] = React.useState(false);
   const root = React.useRef<HTMLElement>(null);
   const returnTo = React.useRef<Partial<Record<Page, { trigger: HTMLButtonElement; scroll: number }>>>({});
@@ -171,7 +179,7 @@ export function SqliteDashboard({ path, version, objects, workouts, syncError, s
   // Ignore responses after navigation or a newer snapshot.
   const workoutId = page === "workout" ? selectedWorkout?.id : undefined;
   React.useEffect(() => {
-    if (workoutId === undefined) return;
+    if (!workoutId) return; // ID 0 is an unsaved workout.
     let active = true;
     setDetailsError(false);
     void loadWorkout(workoutId).then(result => {
@@ -181,6 +189,30 @@ export function SqliteDashboard({ path, version, objects, workouts, syncError, s
     });
     return () => { active = false; };
   }, [workoutId, workouts, loadWorkout]);
+
+  async function startWorkout(trigger: HTMLButtonElement) {
+    if (starting || !workouts) return;
+    const date = localDateKey();
+    const plan = savedSchedule && upcomingTraining(savedSchedule, date, 1)[0];
+    const step = plan?.date === date ? plan.step : undefined;
+    const source = step && plannedWorkoutSource(workouts, step, date);
+    setStartError(false);
+    setStarting(true);
+    try {
+      const previous = source ? await loadWorkout(source.id) : undefined;
+      if (source && !previous) throw new Error("Missing workout");
+      const draft = { id: 0, date, title: step ? trainingLabel(step) : null };
+      setTemplate(previous ?? undefined);
+      setSelectedWorkout(draft);
+      setDetails({ ...draft, notes: null, exercises: [] });
+      setDetailsError(false);
+      forward("workout", trigger);
+    } catch {
+      setStartError(true);
+    } finally {
+      setStarting(false);
+    }
+  }
 
   const archiveRow = workouts?.find(row => row.id === selectedWorkout?.id);
   const onSettings = page === "settings";
@@ -194,28 +226,47 @@ export function SqliteDashboard({ path, version, objects, workouts, syncError, s
           data-tmd-motion={page === "workouts" ? motion : undefined}>
           <header className="tmd-mb-2 tmd-flex tmd-flex-wrap tmd-items-center tmd-justify-between tmd-gap-3">
             <h2 tabIndex={-1} className="tmd-m-0 tmd-text-[22px] tmd-font-bold tmd-leading-tight">Тренировки</h2>
-            <Button type="button" size="icon" variant="outline" onClick={event => {
-              setHasSettings(true);
-              forward("settings", event.currentTarget);
-            }}
-              aria-label="Настройки расписания" title="Настройки расписания">
-              <Settings aria-hidden="true" />
-            </Button>
+            <div className="tmd-flex tmd-items-center tmd-gap-2">
+              <CatalogMenu onOpen={forward} />
+              <Button type="button" size="icon" variant="outline" onClick={event => {
+                setHasSettings(true);
+                forward("settings", event.currentTarget);
+              }}
+                aria-label="Настройки расписания" title="Настройки расписания">
+                <Settings aria-hidden="true" />
+              </Button>
+            </div>
           </header>
           {next && <p className="tmd-mb-2 tmd-mt-0 tmd-text-xs tmd-text-muted-foreground">
             По плану: {formatScheduleDate(next.date)} · {trainingLabel(next.step)}
           </p>}
+          <Button type="button" className="tmd-mb-3 tmd-mt-1 tmd-h-11 tmd-w-full"
+            disabled={starting || version !== 2 || !workouts || Boolean(syncError)}
+            onClick={event => void startWorkout(event.currentTarget)}>
+            <DetailsIcon name="play" />
+            {starting ? "Загрузка…" : "Начать тренировку"}
+          </Button>
+          {startError && <Alert role="alert" variant="destructive" className="tmd-mb-2">
+            <AlertDescription>Не удалось загрузить прошлую тренировку. Попробуй ещё раз.</AlertDescription>
+          </Alert>}
           {syncError && <Alert role="status" title={syncError} className="tmd-mb-2 tmd-text-muted-foreground">
             <AlertDescription>База временно недоступна. Показываю последние загруженные тренировки.</AlertDescription>
           </Alert>}
           <SchemaPanel path={path} version={version} objects={objects} />
           <WorkoutArchive workouts={workouts} onOpenWorkout={(row, trigger) => {
+            setTemplate(undefined);
             setSelectedWorkout(row);
             setDetails(undefined);
             setDetailsError(false);
             forward("workout", trigger);
           }} />
         </div>
+        {(page === "exercises" || page === "groups") && (
+          <div data-tmd-page={page} data-tmd-motion={motion}>
+            <WorkoutCatalog section={page} catalog={catalog} loadHistory={loadHistory}
+              onSaveCatalogItem={onSaveCatalogItem} onBack={() => back("workouts")} />
+          </div>
+        )}
         {hasSettings && <div data-tmd-page="settings" hidden={!onSettings}
           data-tmd-motion={onSettings ? motion : undefined}>
           <TrainingScheduleSettings schedule={savedSchedule} onBack={() => closeSettings()} onCancel={() => closeSettings(true)}
@@ -227,10 +278,16 @@ export function SqliteDashboard({ path, version, objects, workouts, syncError, s
         </div>}
         {page === "workout" && (
           <div data-tmd-page="workout" data-tmd-motion={motion}>
-            <WorkoutPage workout={details ?? undefined} date={details?.date ?? selectedWorkout?.date}
+            <WorkoutPage workoutFlush={workoutFlush} template={template} onDelete={async baseline => {
+                await onDeleteWorkout(baseline);
+                setSelectedWorkout(null);
+                setDetails(undefined);
+                back("workouts");
+              }} loadPreviousSets={loadPreviousSets} catalog={catalog.exercises} groups={catalog.groups} workout={details ?? undefined} date={details?.date ?? selectedWorkout?.date}
               title={details?.title || archiveRow?.title || selectedWorkout?.title || "Тренировка"}
-              onBack={() => back("workouts")} loadCatalog={loadCatalog} onSaveSets={async (baseline, changes, exercises) => {
-                setDetails(await onSaveSets(baseline, changes, exercises));
+              onBack={() => back("workouts")} loadCatalog={loadCatalog} onSaveSets={onSaveSets} onSaved={saved => {
+                setDetails(saved);
+                setSelectedWorkout(saved);
                 setDetailsError(false);
               }}>
               {detailsError && <Alert role="status" variant="destructive"><AlertDescription>

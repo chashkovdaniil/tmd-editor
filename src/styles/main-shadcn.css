@@ -146,3 +146,35 @@
 .tmd-shadcn .tmd-exercise-dialog::backdrop {
   background: rgba(0, 0, 0, .45);
 }
+
+.tmd-shadcn button.tmd-metric {
+  padding-inline: 10px;
+  font-size: 13px;
+  color: var(--tmd-muted-foreground);
+}
+.tmd-shadcn button.tmd-metric[data-state="on"] {
+  color: var(--tmd-primary-foreground);
+  background: var(--tmd-primary);
+}
+.tmd-shadcn button.tmd-chart-point {
+  position: absolute;
+  transform: translate(-50%, -50%);
+  width: 26px;
+  height: 32px;
+  padding: 0;
+  background: transparent;
+  box-shadow: none;
+}
+.tmd-shadcn button.tmd-chart-point::after {
+  content: "";
+  width: 7px;
+  height: 7px;
+  border-radius: 50%;
+  background: var(--tmd-background);
+  border: 2px solid var(--tmd-primary);
+}
+.tmd-shadcn button.tmd-chart-point:is(:hover, :focus-visible, [aria-pressed=true])::after {
+  background: var(--tmd-primary);
+  border-color: var(--tmd-background);
+  box-shadow: 0 0 0 2px var(--tmd-primary);
+}

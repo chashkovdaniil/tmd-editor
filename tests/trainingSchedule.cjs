@@ -44,3 +44,59 @@ test("date arithmetic ignores time and rejects impossible or missing dates", () 
     assert.deepEqual(upcomingTraining(bad, "2026-12-13"), []);
   }
 });
+
+test("workout labels preserve custom names and recognize scheduled and catalog groups", () => {
+  const { parseWorkoutTitle, formatWorkoutTitle, trainingLabel } = moduleShim.exports;
+  const groups = ["Грудь", "Спина", "Икры"];
+  for (const title of [null, "Спина", "Грудь · тяжёлая", "Икры · лёгкая", "После работы · Грудь · лёгкая",
+    "Утренняя · пробежка", "Лёгкая", "Спина, бицепс"]) {
+    assert.equal(formatWorkoutTitle(parseWorkoutTitle(title, groups)), title);
+  }
+  const planTitle = trainingLabel({ muscle: "back", intensity: "heavy" });
+  const parsed = parseWorkoutTitle(planTitle, groups);
+  assert.deepEqual(parsed, { name: "", group: "Спина", intensity: "heavy" });
+  assert.equal(formatWorkoutTitle({ ...parsed, group: "Икры", intensity: "light" }), "Икры · лёгкая");
+});
+
+test("template selection matches the latest group and intensity, including legacy names", () => {
+  const { plannedWorkoutSource } = moduleShim.exports;
+  const rows = [
+    { id: 2, date: "2026-11-30", title: "Спина, бицепс · тяжёлая" },
+    { id: 4, date: "2026-12-03", title: "Спина · лёгкая" },
+    { id: 1, date: "2026-11-26", title: "Грудь, трицепс · тяжёлая" },
+    { id: 3, date: "2026-12-02", title: "Грудь · лёгкая" },
+    { id: 5, date: "2026-12-05", title: null },
+    { id: 6, date: "2026-12-20", title: "Грудь · тяжёлая" },
+  ];
+  const match = (muscle, intensity) => plannedWorkoutSource(rows, { muscle, intensity }, "2026-12-14")?.id;
+  assert.equal(match("chest", "heavy"), 1);
+  assert.equal(match("back", "light"), 4);
+  assert.equal(match("legs", "light"), undefined);
+  rows.push({ id: 7, date: "2026-12-11", title: "Вечер · Грудь · тяжелая" });
+  assert.equal(match("chest", "heavy"), 7);
+});
+
+test("template weights survive first save without stale reps, original IDs or notes", () => {
+  const code = fs.readFileSync(path.join(__dirname, "../src/workoutSetDraft.ts"), "utf8");
+  const out = { exports: {} };
+  new Function("module", "exports", transformSync(code, { loader: "ts", format: "cjs" }).code)(out, out.exports);
+  const { templateDraft, prepareSetChanges } = out.exports;
+  const previous = { exercises: [
+    { id: 8, name: "Жим", notes: "Старый результат", sets: [
+      { id: 99, position: 1, weightKg: 52.5, reps: 12 },
+      { id: 100, position: 3, weightKg: 70, reps: null },
+    ] },
+    { id: 9, name: "Жим", sets: [{ id: 101, position: 1, weightKg: 0, reps: 6 }] },
+    { id: 10, name: "Брусья", sets: [{ id: 102, position: 1, weightKg: null, reps: 8 }] },
+  ] };
+  const draft = templateDraft(previous);
+  assert.deepEqual(draft.exercises.map(x => x.name), ["Жим", "Жим", "Брусья"]);
+  const changes = prepareSetChanges({ exercises: [] }, draft.rows, draft.exercises);
+  const sets = changes.flatMap(row => row.sets);
+  assert.deepEqual(sets.map(set => set.weightKg), [52.5, 70, 0, null]);
+  assert.ok(sets.every(set => set.reps === null));
+  const ids = [...draft.exercises, ...sets].map(row => row.id);
+  assert.equal(new Set(ids).size, ids.length);
+  assert.ok(ids.every(id => id < 0 && id >= draft.lastId));
+  assert.equal(previous.exercises[0].sets[0].reps, 12);
+});
