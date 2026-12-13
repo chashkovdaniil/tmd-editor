@@ -127,3 +127,13 @@
 @media (prefers-reduced-motion: reduce) {
   .tmd-shadcn :is(.tmd-accordion-motion, .tmd-collapsible-motion)[data-state] { animation: none; }
 }
+
+.tmd-shadcn .tmd-sqlite-set-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  width: 146px;
+}
+@container (max-width: 360px) {
+  .tmd-shadcn .tmd-sqlite-set-actions { width: 70px; }
+}

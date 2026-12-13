@@ -1,8 +1,10 @@
-import { TFolder, type TFile, type Vault } from "obsidian";
+import { TFolder, TFile, type Vault } from "obsidian";
 import initSqlJs from "sql.js/dist/sql-wasm-browser.js";
 import wasmBase64 from "sql.js/dist/sql-wasm-browser.wasm";
 import catalogSchema from "./sql/catalog-v1.sql";
 import workoutSchema from "./sql/workouts-v2.sql";
+import type { Database } from "sql.js";
+import type { SetChanges } from "./workoutSetDraft";
 
 const WORKOUTS_FOLDER = "Тренировки";
 const CATALOG_FILENAME = "workouts.sqlite";
@@ -117,7 +119,7 @@ export function sqliteDashboardPath(file: TFile): string {
 
 type SqliteVault = Pick<Vault, "adapter">;
 
-async function openReadOnly(vault: SqliteVault, path: string) {
+async function readSqliteBytes(vault: SqliteVault, path: string) {
   if (!(await vault.adapter.exists(path))) {
     throw new Error(`Не найден файл ${CATALOG_FILENAME} рядом с main.tmd.`);
   }
@@ -126,6 +128,11 @@ async function openReadOnly(vault: SqliteVault, path: string) {
     throw new Error(`Файл ${CATALOG_FILENAME} не похож на базу SQLite.`);
   }
 
+  return bytes;
+}
+
+async function openReadOnly(vault: SqliteVault, path: string) {
+  const bytes = await readSqliteBytes(vault, path);
   const { Database } = await getEngine();
   const db = new Database(bytes);
   try {
@@ -138,6 +145,8 @@ async function openReadOnly(vault: SqliteVault, path: string) {
 }
 
 export interface WorkoutSet {
+  id: number;
+  extraJson: string;
   position: number;
   weightKg: number | null;
   reps: number | null;
@@ -160,39 +169,142 @@ export interface WorkoutDetails extends WorkoutListRow {
 const nullableText = (value: Cell) => typeof value === "string" ? value : null;
 const nullableNumber = (value: Cell) => typeof value === "number" ? value : null;
 
-export async function readWorkoutDetails(vault: SqliteVault, file: TFile, workoutId: number): Promise<WorkoutDetails | null> {
+function workoutFromDatabase(db: Database, workoutId: number): WorkoutDetails | null {
+  const row = db.exec("SELECT id, workout_date, title, notes FROM main.workouts WHERE id = ?", [workoutId])[0]?.values[0];
+  if (!row) return null;
+  const workout: WorkoutDetails = {
+    id: Number(row[0]), date: String(row[1]), title: nullableText(row[2]), notes: nullableText(row[3]), exercises: [],
+  };
+  const byId = new Map<number, WorkoutExercise>();
+  for (const [id, position, name, notes, muscleGroup] of db.exec(`
+    SELECT we.id, we.position, e.name, we.notes, mg.name
+    FROM main.workout_exercises AS we
+    JOIN main.exercises AS e ON e.id = we.exercise_id
+    LEFT JOIN main.muscle_groups AS mg ON mg.id = e.muscle_group_id
+    WHERE we.workout_id = ? ORDER BY we.position
+  `, [workoutId])[0]?.values ?? []) {
+    const exercise = { id: Number(id), position: Number(position), name: String(name),
+      notes: nullableText(notes), muscleGroup: nullableText(muscleGroup), sets: [] };
+    workout.exercises.push(exercise);
+    byId.set(exercise.id, exercise);
+  }
+  for (const [exerciseId, setId, position, weight, reps, extraJson] of db.exec(`
+    SELECT s.workout_exercise_id, s.id, s.position, s.weight_kg, s.reps, s.extra_json
+    FROM main.workout_exercises AS we
+    JOIN main.workout_sets AS s ON s.workout_exercise_id = we.id
+    WHERE we.workout_id = ? ORDER BY we.position, s.position
+  `, [workoutId])[0]?.values ?? []) {
+    byId.get(Number(exerciseId))?.sets.push({
+      id: Number(setId), position: Number(position), weightKg: nullableNumber(weight),
+      reps: nullableNumber(reps), extraJson: String(extraJson),
+    });
+  }
+  return workout;
+}
+
+export async function readWorkoutDetails(vault: SqliteVault, file: TFile, workoutId: number) {
   const db = await openReadOnly(vault, sqliteDashboardPath(file));
   try {
-    const row = db.exec("SELECT id, workout_date, title, notes FROM main.workouts WHERE id = ?", [workoutId])[0]?.values[0];
-    if (!row) return null;
-    const workout: WorkoutDetails = {
-      id: Number(row[0]), date: String(row[1]), title: nullableText(row[2]), notes: nullableText(row[3]), exercises: [],
-    };
-    const byId = new Map<number, WorkoutExercise>();
-    for (const [id, position, name, notes, muscleGroup] of db.exec(`
-      SELECT we.id, we.position, e.name, we.notes, mg.name
-      FROM main.workout_exercises AS we
-      JOIN main.exercises AS e ON e.id = we.exercise_id
-      LEFT JOIN main.muscle_groups AS mg ON mg.id = e.muscle_group_id
-      WHERE we.workout_id = ? ORDER BY we.position
-    `, [workoutId])[0]?.values ?? []) {
-      const exercise = { id: Number(id), position: Number(position), name: String(name),
-        notes: nullableText(notes), muscleGroup: nullableText(muscleGroup), sets: [] };
-      workout.exercises.push(exercise);
-      byId.set(exercise.id, exercise);
-    }
-    for (const [id, position, weight, reps] of db.exec(`
-      SELECT s.workout_exercise_id, s.position, s.weight_kg, s.reps
-      FROM main.workout_exercises AS we
-      JOIN main.workout_sets AS s ON s.workout_exercise_id = we.id
-      WHERE we.workout_id = ? ORDER BY we.position, s.position
-    `, [workoutId])[0]?.values ?? []) {
-      byId.get(Number(id))?.sets.push({ position: Number(position), weightKg: nullableNumber(weight), reps: nullableNumber(reps) });
-    }
-    return workout;
-  } finally {
-    db.close();
+    return workoutFromDatabase(db, workoutId);
+  } finally { db.close(); }
+}
+
+type WriteVault = Pick<Vault, "adapter" | "getAbstractFileByPath" | "modifyBinary">;
+const writeQueues = new WeakMap<WriteVault, Promise<unknown>>();
+const conflict = () => new Error("Тренировка изменилась в другом окне или после синхронизации. Черновик не перезаписал базу.");
+
+async function assertNoJournal(vault: WriteVault, path: string, bytes: Uint8Array) {
+  if (bytes[18] !== 1 || bytes[19] !== 1 || (await Promise.all(
+    ["-wal", "-shm", "-journal"].map(suffix => vault.adapter.exists(path + suffix)),
+  )).some(Boolean)) {
+    throw new Error("У базы открыт журнал SQLite. Закрой другое приложение, которое работает с базой.");
   }
+}
+
+export function saveWorkoutSets(vault: WriteVault, file: TFile, baseline: WorkoutDetails, changes: SetChanges) {
+  const path = sqliteDashboardPath(file);
+  const job = (writeQueues.get(vault) ?? Promise.resolve()).catch(() => undefined).then(async () => {
+    if (!changes.length) return baseline;
+    const target = vault.getAbstractFileByPath(path);
+    if (!(target instanceof TFile) || sqliteDashboardPath(file) !== path) throw conflict();
+    const before = await readSqliteBytes(vault, path);
+    await assertNoJournal(vault, path, before);
+    const { Database } = await getEngine();
+    const db = new Database(before);
+    let next: WorkoutDetails;
+    let bytes: ArrayBuffer;
+    try {
+      db.run("PRAGMA foreign_keys = ON; PRAGMA trusted_schema = OFF");
+      if (db.exec("PRAGMA user_version")[0]?.values[0]?.[0] !== 2) throw new Error("Редактирование доступно для схемы SQLite v2.");
+      // Don't export a file with custom triggers or virtual tables whose side effects aren't known.
+      if (db.exec("SELECT 1 FROM sqlite_schema WHERE type='trigger' OR (type='table' AND upper(sql) LIKE 'CREATE VIRTUAL TABLE%') LIMIT 1").length) {
+        throw new Error("В базе есть нестандартные триггеры или виртуальные таблицы. Изменения не сохранены.");
+      }
+      const current = workoutFromDatabase(db, baseline.id);
+      if (!current || JSON.stringify(current) !== JSON.stringify(baseline)) throw conflict();
+      db.run("BEGIN IMMEDIATE");
+      const seen = new Set<number>();
+      for (const { exerciseId, sets } of changes) {
+        const original = current.exercises.find(exercise => exercise.id === exerciseId);
+        if (!original || seen.has(exerciseId)) throw conflict();
+        seen.add(exerciseId);
+        const ids = new Set<number>();
+        const originals = new Map(original.sets.map(set => [set.id, set]));
+        let previousPosition = 0;
+        let previousOriginalPosition = 0;
+        let hasNew = false;
+        for (const set of sets) {
+          const prior = originals.get(set.id);
+          // The UI can remove and append sets, but cannot reorder old ones or move them between exercises.
+          if (!Number.isSafeInteger(set.id) || !set.id || ids.has(set.id)
+              || !Number.isSafeInteger(set.position) || set.position <= previousPosition
+              || (set.id > 0 && (hasNew || !prior || prior.position <= previousOriginalPosition || set.position > prior.position))
+              || (set.weightKg !== null && (!Number.isFinite(set.weightKg) || set.weightKg < 0))
+              || (set.reps !== null && (!Number.isSafeInteger(set.reps) || set.reps < 0))) {
+            throw new Error("Некорректные данные подходов.");
+          }
+          ids.add(set.id);
+          previousPosition = set.position;
+          hasNew ||= set.id < 0;
+          if (prior) previousOriginalPosition = prior.position;
+        }
+        for (const set of original.sets) {
+          if (!ids.has(set.id)) db.run("DELETE FROM workout_sets WHERE id = ? AND workout_exercise_id = ?", [set.id, exerciseId]);
+        }
+        for (const set of sets) {
+          const old = originals.get(set.id);
+          if (!old) {
+            db.run("INSERT INTO workout_sets (workout_exercise_id, position, weight_kg, reps) VALUES (?, ?, ?, ?)",
+              [exerciseId, set.position, set.weightKg, set.reps]);
+          } else if (old.position !== set.position || old.weightKg !== set.weightKg || old.reps !== set.reps) {
+            // Keep the original row ID and any additional metrics.
+            db.run("UPDATE workout_sets SET position=?, weight_kg=?, reps=? WHERE id=? AND workout_exercise_id=?",
+              [set.position, set.weightKg, set.reps, set.id, exerciseId]);
+          }
+        }
+      }
+      db.run("COMMIT");
+      if (db.exec("PRAGMA quick_check")[0]?.values[0]?.[0] !== "ok") throw new Error("Не удалось проверить изменённую базу.");
+      const reloaded = workoutFromDatabase(db, baseline.id);
+      if (!reloaded) throw conflict();
+      next = reloaded;
+      bytes = new Uint8Array(db.export()).buffer;
+    } finally { db.close(); }
+
+    // Obsidian does not expose a binary compare-and-swap. Serialize our own
+    // writers and exclude changes visible before modifyBinary; don't claim
+    // protection against a different device writing at the exact same time.
+    await assertNoJournal(vault, path, before);
+    const latest = await readSqliteBytes(vault, path);
+    if (vault.getAbstractFileByPath(path) !== target || sqliteDashboardPath(file) !== path
+        || latest.length !== before.length || !latest.every((byte, i) => byte === before[i])) throw conflict();
+    await vault.modifyBinary(target, bytes);
+    return next;
+  });
+  writeQueues.set(vault, job);
+  const cleanup = () => { if (writeQueues.get(vault) === job) writeQueues.delete(vault); };
+  void job.then(cleanup, cleanup);
+  return job;
 }
 
 export async function readSqliteDashboard(vault: SqliteVault, file: TFile) {

@@ -1,6 +1,6 @@
 import * as React from "react";
 import { EditorButton, tmdUi } from "./tmdUi";
-import { WorkoutExerciseCard, WorkoutTitleCard, workoutUi } from "./WorkoutLayout";
+import { AddSetButton, WorkoutExerciseCard, WorkoutTitleCard, workoutUi } from "./WorkoutLayout";
 import { TmdFile, TmdExercise } from "../TmdParser";
 import { App, IconName, setIcon, TFile } from "obsidian";
 import { TimerWidget } from "./TimerWidget";
@@ -167,40 +167,6 @@ const ObsidianIcon: React.FC<ObsidianIconProps> = ({ icon }) => {
   }, [icon]);
 
   return <span ref={iconRef} aria-hidden="true" />;
-};
-
-interface AddSetButtonProps {
-  onClick: () => void;
-}
-
-const AddSetButton: React.FC<AddSetButtonProps> = ({ onClick }) => {
-  const [pressed, setPressed] = React.useState(false);
-
-  const pressedStyle: React.CSSProperties = pressed
-    ? {
-        transform: "scale(1.045)",
-        boxShadow: "0 8px 24px rgba(0, 0, 0, 0.25)",
-        filter: "brightness(1.08)",
-      }
-    : {};
-
-  return (
-    <EditorButton
-      onClick={onClick}
-      onPointerDown={() => setPressed(true)}
-      onPointerUp={() => setPressed(false)}
-      onPointerLeave={() => setPressed(false)}
-      onPointerCancel={() => setPressed(false)}
-      style={{
-        width: "100%",
-        transition: "transform 0.12s ease, box-shadow 0.12s ease, filter 0.12s ease",
-        ...pressedStyle,
-      }}
-      variant="primary"
-    >
-      + Подход
-    </EditorButton>
-  );
 };
 
 interface EditorModalProps {

@@ -1,5 +1,5 @@
 import * as React from "react";
-import { tmdUi } from "./tmdUi";
+import { EditorButton, tmdUi } from "./tmdUi";
 
 export const workoutUi = {
   workoutTitleCard: {
@@ -98,3 +98,40 @@ export function WorkoutExerciseCard({ position, name, note, actions, children }:
     </section>
   );
 }
+
+interface AddSetButtonProps {
+  onClick: () => void;
+  disabled?: boolean;
+}
+
+export const AddSetButton: React.FC<AddSetButtonProps> = ({ onClick, disabled }) => {
+  const [pressed, setPressed] = React.useState(false);
+
+  const pressedStyle: React.CSSProperties = pressed
+    ? {
+        transform: "scale(1.045)",
+        boxShadow: "0 8px 24px rgba(0, 0, 0, 0.25)",
+        filter: "brightness(1.08)",
+      }
+    : {};
+
+  return (
+    <EditorButton
+      type="button"
+      onClick={onClick}
+      disabled={disabled}
+      onPointerDown={() => setPressed(true)}
+      onPointerUp={() => setPressed(false)}
+      onPointerLeave={() => setPressed(false)}
+      onPointerCancel={() => setPressed(false)}
+      style={{
+        width: "100%",
+        transition: "transform 0.12s ease, box-shadow 0.12s ease, filter 0.12s ease",
+        ...pressedStyle,
+      }}
+      variant="primary"
+    >
+      + Подход
+    </EditorButton>
+  );
+};

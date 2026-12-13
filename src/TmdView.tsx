@@ -2,7 +2,7 @@ import { FileView, Notice, TFile, WorkspaceLeaf } from "obsidian";
 import * as React from "react";
 import * as ReactDOM from "react-dom";
 import { SqliteDashboard, SqliteDashboardError } from "./components/SqliteDashboard";
-import { isSqliteDashboardCandidate, isSqliteDashboardMarker, readSqliteDashboard, readWorkoutDetails, sqliteDashboardPath } from "./sqliteCatalog";
+import { isSqliteDashboardCandidate, isSqliteDashboardMarker, readSqliteDashboard, readWorkoutDetails, saveWorkoutSets, sqliteDashboardPath } from "./sqliteCatalog";
 import { watchSqliteDashboard } from "./sqliteDashboardWatch";
 import { TmdEditor } from "./components/TmdEditor";
 import { loadExerciseCatalog } from "./exerciseCatalog";
@@ -122,6 +122,7 @@ export class TmdView extends FileView {
       ReactDOM.render(
         snapshot ? (
           <SqliteDashboard key={generation} {...snapshot} syncError={syncError} loadWorkout={loadWorkout}
+            onSaveSets={(baseline, changes) => saveWorkoutSets(vault, file, baseline, changes)}
             schedule={this.plugin.settings.trainingSchedule}
             onSaveSchedule={plan => this.plugin.saveTrainingSchedule(plan)} />
         ) : <SqliteDashboardError error={syncError ?? ""} />,

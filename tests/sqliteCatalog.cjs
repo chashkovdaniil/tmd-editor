@@ -15,6 +15,10 @@ function loadPlugin(files = new Map(), folderPaths = [], viewBundle) {
       this.name = path.split("/").at(-1);
     }
   }
+  class TFile {
+    constructor(path) { this.path = path; }
+  }
+  const database = new TFile("Тренировки/workouts.sqlite");
   const folders = folderPaths.map(path => new TFolder(path));
   const ready = [];
   const commands = [];
@@ -39,6 +43,12 @@ function loadPlugin(files = new Map(), folderPaths = [], viewBundle) {
         offref: ref => events.delete(ref),
         read: async file => files.get(file.path),
         getAllLoadedFiles: () => folders,
+        getAbstractFileByPath: path => files.has(path) && path === database.path ? database : null,
+        modifyBinary: async (target, bytes) => {
+          assert.equal(target, database);
+          files.set(target.path, bytes);
+          mtime++;
+        },
         createFolder: async name => {
           assert.equal(folders.some(folder => folder.path === name), false);
           const folder = new TFolder(name);
@@ -80,7 +90,7 @@ function loadPlugin(files = new Map(), folderPaths = [], viewBundle) {
     require: name => {
       if (viewBundle && (name === "react" || name === "react/jsx-runtime")) return require(name);
       assert.equal(name, "obsidian", "no external runtime modules except Obsidian");
-      return { Plugin, Notice, TFolder, PluginSettingTab: class {}, FileView };
+      return { Plugin, Notice, TFile, TFolder, PluginSettingTab: class {}, FileView };
     },
     atob,
     TextDecoder,
@@ -639,9 +649,9 @@ test("main.tmd loads the selected workout's exercise notes and ordered sets, wit
     assert.deepEqual(JSON.parse(JSON.stringify(details)), {
       id: 1, date: "2026-12-13", title: "Грудь", notes: "Заметка", exercises: [
         { id: 2, name: "Жим лёжа", position: 1, notes: "С паузой", muscleGroup: "Грудь", sets: [
-          { position: 1, weightKg: 0, reps: null },
-          { position: 2, weightKg: null, reps: 0 },
-          { position: 3, weightKg: 82.5, reps: 6 },
+          { id: 4, extraJson: "{}", position: 1, weightKg: 0, reps: null },
+          { id: 3, extraJson: "{}", position: 2, weightKg: null, reps: 0 },
+          { id: 1, extraJson: "{}", position: 3, weightKg: 82.5, reps: 6 },
         ] },
         { id: 3, name: "Жим лёжа", position: 2, notes: null, muscleGroup: "Грудь", sets: [] },
       ],
@@ -649,5 +659,54 @@ test("main.tmd loads the selected workout's exercise notes and ordered sets, wit
     assert.equal(await viewState(view).props.loadWorkout(999), null);
     assert.equal(files.get(catalogPath), bytes);
     assert.equal(files.size, 2);
+  } finally { db.close(); }
+});
+
+test("SQLite set save targets the chosen workout, preserves row IDs and other data, and refuses stale or journaled writes", async () => {
+  const SQL = await initSqlJs();
+  const db = new SQL.Database();
+  try {
+    db.run(sqlFile("catalog-v1.sql"));
+    db.run(sqlFile("workouts-v2.sql"));
+    db.run(`
+      INSERT INTO exercises (id,name) VALUES (9,'Тяга');
+      INSERT INTO workouts (id,workout_date,title) VALUES (1,'2026-12-13','A'),(2,'2026-12-13','B');
+      INSERT INTO workout_exercises (id,workout_id,exercise_id,position) VALUES (3,1,9,1),(4,2,9,1);
+      INSERT INTO workout_sets (id,workout_exercise_id,position,weight_kg,reps,extra_json) VALUES
+        (10,3,1,40,9,'{"rpe":7}'),(11,3,2,42.5,8,'{"rpe":8}'),(12,3,3,45,6,'{}'),(20,4,1,50,5,'{}');
+    `);
+    const original = Uint8Array.from(db.export()).buffer;
+    const { plugin, files, folders, fireReady, createView } = loadPlugin(
+      new Map([[catalogPath, original], ["Тренировки/test.json", '["legacy"]']]), ["Тренировки"], await bundleForViews(),
+    );
+    await plugin.onload();
+    await fireReady();
+    const view = createView();
+    await view.onLoadFile({ name: "main.tmd", parent: folders[0], path: mainPath });
+    const { loadWorkout, onSaveSets } = viewState(view).props;
+    const baseline = await loadWorkout(1);
+    const changes = [{ exerciseId: 3, sets: [
+      { id: 11, position: 1, weightKg: 42.5, reps: null },
+      { id: 12, position: 2, weightKg: 0, reps: 0 },
+      { id: -1, position: 3, weightKg: null, reps: null },
+    ] }];
+    files.set(catalogPath + "-wal", new ArrayBuffer(16));
+    await assert.rejects(onSaveSets(baseline, changes), /открыт журнал/);
+    assert.equal(files.get(catalogPath), original);
+    files.delete(catalogPath + "-wal");
+    await assert.rejects(onSaveSets(baseline, [{...changes[0], exerciseId: 4}]), /Тренировка изменилась/);
+    assert.equal(files.get(catalogPath), original);
+    const accepted = await onSaveSets(baseline, changes);
+    const saved = files.get(catalogPath);
+    assert.notEqual(saved, original);
+    const pairs = accepted.exercises[0].sets.map(s => [s.id,s.position,s.weightKg,s.reps,s.extraJson]);
+    assert.deepEqual(JSON.parse(JSON.stringify(pairs.slice(0,2))), [[11,1,42.5,null,'{"rpe":8}'],[12,2,0,0,'{}']]);
+    assert.equal(pairs[2][1], 3);
+    assert.equal(pairs[2][2], null);
+    assert.equal(pairs[2][3], null);
+    assert.equal((await loadWorkout(2)).exercises[0].sets[0].weightKg, 50);
+    assert.equal(files.get("Тренировки/test.json"), '["legacy"]');
+    await assert.rejects(onSaveSets(baseline, changes), /Тренировка изменилась/);
+    assert.equal(files.get(catalogPath), saved);
   } finally { db.close(); }
 });

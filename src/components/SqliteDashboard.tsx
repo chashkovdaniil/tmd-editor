@@ -1,4 +1,5 @@
 import * as React from "react";
+import type { SetChanges } from "../workoutSetDraft";
 import { ChevronDown, Database, Settings } from "lucide-react";
 import { SQLITE_PREVIEW_LIMIT, type SchemaObject, type WorkoutDetails, type WorkoutListRow } from "../sqliteCatalog";
 import { DetailsEmpty, WorkoutPage } from "./WorkoutDetails";
@@ -113,7 +114,7 @@ function SchemaPanel({ path, version, objects }: { path: string; version: number
   );
 }
 
-export function SqliteDashboard({ path, version, objects, workouts, syncError, schedule, onSaveSchedule, loadWorkout }: {
+export function SqliteDashboard({ path, version, objects, workouts, syncError, schedule, onSaveSchedule, loadWorkout, onSaveSets }: {
   path: string;
   version: number;
   objects: SchemaObject[];
@@ -121,6 +122,7 @@ export function SqliteDashboard({ path, version, objects, workouts, syncError, s
   syncError?: string;
   schedule: TrainingSchedule | null;
   loadWorkout: (id: number) => Promise<WorkoutDetails | null>;
+  onSaveSets: (baseline: WorkoutDetails, changes: SetChanges) => Promise<WorkoutDetails>;
   onSaveSchedule: (plan: TrainingSchedule) => Promise<void>;
 }) {
   const [savedSchedule, setSavedSchedule] = React.useState(schedule);
@@ -225,7 +227,10 @@ export function SqliteDashboard({ path, version, objects, workouts, syncError, s
           <div data-tmd-page="workout" data-tmd-motion={motion}>
             <WorkoutPage workout={details ?? undefined} date={details?.date ?? selectedWorkout?.date}
               title={details?.title || archiveRow?.title || selectedWorkout?.title || "Тренировка"}
-              onBack={() => back("workouts")}>
+              onBack={() => back("workouts")} onSaveSets={async (baseline, changes) => {
+                setDetails(await onSaveSets(baseline, changes));
+                setDetailsError(false);
+              }}>
               {detailsError && <Alert role="status" variant="destructive"><AlertDescription>
                 Не удалось прочитать тренировку из SQLite.
               </AlertDescription></Alert>}
