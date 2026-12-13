@@ -194,7 +194,7 @@ Feel free to send your suggestions and feedback — the plugin is actively devel
 
 ### SQLite screen components
 
-`main.tmd` uses the shadcn/ui New York registry Card, Button, Badge and Table
+`main.tmd` uses the shadcn/ui New York registry Accordion, Collapsible, Card, Button, Badge and Table
 components vendored under `src/components/shadcn/`. Their theme maps to
 Obsidian's CSS variables in `src/styles/main-shadcn.css`. The build embeds the
 compiled CSS in `main.js`; Tailwind is prefixed and scoped to this view, with

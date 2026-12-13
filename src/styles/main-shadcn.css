@@ -35,8 +35,30 @@
   border-style: solid;
   border-color: var(--tmd-border);
 }
-.tmd-shadcn [data-slot="button"] { cursor: pointer; }
+.tmd-shadcn [data-slot="button"] {
+  cursor: pointer;
+  border-width: 0;
+  background: transparent;
+  color: var(--tmd-foreground);
+}
 .tmd-shadcn table { border-collapse: separate; border-spacing: 0; }
 .tmd-shadcn tr { border-style: solid; border-width: 0; border-color: var(--tmd-border); }
 .tmd-shadcn summary:focus-visible { outline: 2px solid var(--tmd-primary); outline-offset: -2px; }
 @tailwind utilities;
+
+/* Accordion triggers should look like list rows, not Obsidian's global buttons. */
+.tmd-shadcn .tmd-accordion-trigger {
+  width: 100%;
+  appearance: none;
+  border: 0;
+  box-shadow: none;
+  background: transparent;
+  color: var(--tmd-foreground);
+  cursor: pointer;
+  height: auto;
+  padding-inline: 8px;
+  border-radius: 8px;
+  white-space: normal;
+}
+.tmd-shadcn .tmd-accordion-trigger:hover { background: var(--tmd-hover); }
+.tmd-shadcn .tmd-accordion-trigger:focus-visible { outline: 2px solid var(--tmd-primary); outline-offset: -2px; }

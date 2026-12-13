@@ -6,6 +6,7 @@ const notices = await Promise.all([
   ["sql.js", "../node_modules/sql.js/LICENSE"],
   ["shadcn/ui", "../src/components/shadcn/LICENSE.md"],
   ["Radix Primitives", "../node_modules/@radix-ui/react-slot/LICENSE"],
+  ["Lucide", "../node_modules/lucide-react/LICENSE"],
   ["class-variance-authority", "../node_modules/class-variance-authority/LICENSE"],
   ["clsx", "../node_modules/clsx/license"],
   ["tailwind-merge", "../node_modules/tailwind-merge/LICENSE.md"],

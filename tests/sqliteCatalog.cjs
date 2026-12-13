@@ -7,7 +7,8 @@ const { build } = require("esbuild");
 const initSqlJs = require("sql.js");
 const { renderToStaticMarkup } = require("react-dom/server");
 
-function loadPlugin(files = new Map(), folderPaths = [], bundle = fs.readFileSync(path.join(__dirname, "../dist/main.js"), "utf8")) {
+function loadPlugin(files = new Map(), folderPaths = [], viewBundle) {
+  const bundle = viewBundle ?? fs.readFileSync(path.join(__dirname, "../dist/main.js"), "utf8");
   class TFolder {
     constructor(path) {
       this.path = path;
@@ -68,6 +69,7 @@ function loadPlugin(files = new Map(), folderPaths = [], bundle = fs.readFileSyn
     module,
     exports: module.exports,
     require: name => {
+      if (viewBundle && (name === "react" || name === "react/jsx-runtime")) return require(name);
       assert.equal(name, "obsidian", "no external runtime modules except Obsidian");
       return { Plugin, Notice, TFolder, PluginSettingTab: class {}, FileView };
     },
@@ -210,7 +212,7 @@ function bundleForViews() {
     bundle: true,
     write: false,
     platform: "node",
-    external: ["obsidian"],
+    external: ["obsidian", "react"],
     loader: { ".wasm": "base64", ".sql": "text" },
     define: { "process.env.NODE_ENV": JSON.stringify("production"), __TMD_SHADCN_CSS__: JSON.stringify("") },
     plugins: [{
@@ -396,28 +398,24 @@ test("main.tmd shows all workouts with the current year's months above nested ar
     assert.equal(mounted.props.workouts[1].id, 5);
     const markup = renderToStaticMarkup(mounted);
     assert.match(markup, /class="tmd-shadcn"/);
-    assert.match(markup, /data-slot="card"/);
+    assert.match(markup, /data-slot="accordion-item"/);
     assert.match(markup, /data-slot="button"/);
     assert.match(markup, /data-slot="badge"/);
     assert.doesNotMatch(markup, /Текущий год/);
     const start = markup.indexOf('<section aria-label="Тренировки этого года"');
-    const archive = markup.indexOf("Архив по годам");
+    const archive = markup.indexOf('aria-label="Архив по годам"');
     assert.ok(start !== -1 && archive > start);
     const currentMarkup = markup.slice(start, markup.indexOf("</section>", start));
-    assert.ok(!currentMarkup.includes('<strong>' + year + '</strong>'));
-    assert.doesNotMatch(currentMarkup, /<h[1-6]/);
-    assert.match(currentMarkup, /<details open=""[^>]*><summary[^>]*><strong>Декабрь/);
+    assert.ok(!currentMarkup.includes('>' + year + '<'));
+    assert.match(currentMarkup, /aria-expanded="true"[^>]*>.*?<strong[^>]*>Декабрь/);
     assert.ok(currentMarkup.indexOf("Декабрь") < currentMarkup.indexOf("Август"));
     assert.ok(currentMarkup.indexOf("Август") < currentMarkup.indexOf("Март"));
-    assert.match(currentMarkup, /Мартовская 0</);
     assert.ok(currentMarkup.indexOf("Вечерняя") < currentMarkup.indexOf("Утренняя"));
+    assert.doesNotMatch(currentMarkup, /Мартовская 0</, "collapsed months are not mounted until opened");
     const oldMarkup = markup.slice(archive);
-    assert.match(oldMarkup, new RegExp(
-      '<details><summary[^>]*><strong>' + (year - 1) +
-      '</strong>.*?<details><summary[^>]*><strong>Декабрь</strong>',
-    ));
-    assert.ok(oldMarkup.indexOf("Архив за декабрь") < oldMarkup.indexOf("Архив за февраль"));
-    assert.ok(oldMarkup.indexOf("Архив за февраль") < oldMarkup.indexOf("Старая"));
+    assert.ok(oldMarkup.indexOf(String(year - 1)) < oldMarkup.indexOf(String(year - 2)));
+    assert.match(oldMarkup, /aria-expanded="false"/);
+    assert.doesNotMatch(oldMarkup, /Архив за декабрь|Архив за февраль|Старая/);
     assert.equal(files.get(catalogPath), bytes);
     assert.equal(files.size, 2, "opening the list must not create companion JSON files");
   } finally { db.close(); }

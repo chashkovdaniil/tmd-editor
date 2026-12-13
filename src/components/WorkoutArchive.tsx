@@ -1,7 +1,8 @@
 import * as React from "react";
 import type { WorkoutListRow } from "../sqliteCatalog";
 import { Badge } from "./shadcn/badge";
-import { Card, CardContent } from "./shadcn/card";
+import { Card } from "./shadcn/card";
+import { Accordion, AccordionContent, AccordionItem, AccordionTrigger } from "./shadcn/accordion";
 
 const MONTHS = [
   "Январь", "Февраль", "Март", "Апрель", "Май", "Июнь",
@@ -25,49 +26,43 @@ function groupByYear(rows: WorkoutListRow[]): Map<number, Year> {
   return years;
 }
 
-function ArchiveCard({ title, count, open, children }: React.PropsWithChildren<{
-  title: string | number; count: number; open?: boolean;
-}>) {
+function AccordionLabel({ title, count }: { title: string | number; count: number }) {
   return (
-    <Card className="tmd-mb-3">
-      <details open={open}>
-        <summary className="tmd-min-h-11 tmd-cursor-pointer tmd-rounded-xl tmd-px-4 tmd-py-3 tmd-text-[15px]">
-          <strong>{title}</strong>
-          <Badge variant="secondary" className="tmd-ml-2 tmd-rounded-full tmd-text-muted-foreground">{count}</Badge>
-        </summary>
-        <CardContent className="tmd-min-w-0 tmd-px-3.5 tmd-pb-3">{children}</CardContent>
-      </details>
-    </Card>
+    <span className="tmd-flex tmd-min-w-0 tmd-flex-1 tmd-items-center tmd-justify-between tmd-gap-3">
+      <strong className="tmd-font-semibold">{title}</strong>
+      <Badge variant="secondary" className="tmd-rounded-full tmd-text-muted-foreground">{count}</Badge>
+    </span>
   );
 }
 
 function MonthList({ months, openNewest = false }: { months: Year; openNewest?: boolean }) {
+  const sorted = [...months.entries()].sort(([a], [b]) => b - a);
+  const initial = openNewest && sorted.length ? [String(sorted[0][0])] : [];
   return (
-    <div>
-      {[...months.entries()].sort(([a], [b]) => b - a).map(([month, rows], index) => (
-        <ArchiveCard key={month} title={MONTHS[month - 1]} count={rows.length} open={openNewest && index === 0}>
-          <ul className="tmd-m-0 tmd-list-none tmd-p-0">
-            {rows.map(row => (
-              <li key={row.id} className="tmd-grid tmd-grid-cols-[max-content_minmax(0,1fr)] tmd-items-baseline tmd-gap-3 tmd-border-b tmd-border-0 tmd-border-solid tmd-border-border tmd-p-2">
-                <time dateTime={row.date} className="tmd-tabular-nums tmd-text-muted-foreground">
-                  {row.date.slice(8, 10)}.{row.date.slice(5, 7)}
-                </time>{" "}
-                <span>{row.title || "Тренировка"}</span>
-              </li>
-            ))}
-          </ul>
-        </ArchiveCard>
+    <Accordion type="multiple" defaultValue={initial} className="tmd-w-full">
+      {sorted.map(([month, rows]) => (
+        <AccordionItem key={month} value={String(month)}>
+          <AccordionTrigger><AccordionLabel title={MONTHS[month - 1]} count={rows.length} /></AccordionTrigger>
+          <AccordionContent className="tmd-pb-2">
+            <ul className="tmd-m-0 tmd-list-none tmd-px-2 tmd-py-0">
+              {rows.map(row => (
+                <li key={row.id} className="tmd-grid tmd-grid-cols-[max-content_minmax(0,1fr)] tmd-items-baseline tmd-gap-3 tmd-py-2">
+                  <time dateTime={row.date} className="tmd-tabular-nums tmd-text-muted-foreground">
+                    {row.date.slice(8, 10)}.{row.date.slice(5, 7)}
+                  </time>{" "}
+                  <span>{row.title || "Тренировка"}</span>
+                </li>
+              ))}
+            </ul>
+          </AccordionContent>
+        </AccordionItem>
       ))}
-    </div>
+    </Accordion>
   );
 }
 
 function EmptyMessage({ children }: React.PropsWithChildren) {
-  return (
-    <Card className="tmd-mb-3 tmd-border-l-[3px] tmd-border-l-primary tmd-bg-secondary tmd-px-3 tmd-py-2.5 tmd-text-muted-foreground">
-      {children}
-    </Card>
-  );
+  return <Card className="tmd-p-4 tmd-text-sm tmd-text-muted-foreground tmd-shadow-none">{children}</Card>;
 }
 
 export function WorkoutArchive({ workouts }: { workouts: WorkoutListRow[] | null }) {
@@ -85,13 +80,20 @@ export function WorkoutArchive({ workouts }: { workouts: WorkoutListRow[] | null
         </section>
       ) : workouts.length === 0 && <EmptyMessage>В SQLite пока нет тренировок.</EmptyMessage>}
       {history.length > 0 && (
-        <section>
-          <h3 className="tmd-mb-2 tmd-mt-5 tmd-text-[11px] tmd-font-bold tmd-uppercase tmd-tracking-widest tmd-text-muted-foreground">Архив по годам</h3>
-          {history.map(([year, months]) => (
-            <ArchiveCard key={year} title={year} count={[...months.values()].reduce((sum, rows) => sum + rows.length, 0)}>
-              <MonthList months={months} />
-            </ArchiveCard>
-          ))}
+        <section aria-label="Архив по годам" className="tmd-mt-6">
+          <h3 className="tmd-mb-2 tmd-text-xs tmd-font-semibold tmd-text-muted-foreground">Архив по годам</h3>
+          <Accordion type="multiple" className="tmd-w-full">
+            {history.map(([year, months]) => (
+              <AccordionItem key={year} value={String(year)}>
+                <AccordionTrigger>
+                  <AccordionLabel title={year} count={[...months.values()].reduce((sum, rows) => sum + rows.length, 0)} />
+                </AccordionTrigger>
+                <AccordionContent className="tmd-pb-2 tmd-pl-3">
+                  <MonthList months={months} />
+                </AccordionContent>
+              </AccordionItem>
+            ))}
+          </Accordion>
         </section>
       )}
     </>
