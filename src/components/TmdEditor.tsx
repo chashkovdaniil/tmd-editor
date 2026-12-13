@@ -1,5 +1,6 @@
 import * as React from "react";
 import { EditorButton, tmdUi } from "./tmdUi";
+import { WorkoutExerciseCard, WorkoutTitleCard, workoutUi } from "./WorkoutLayout";
 import { TmdFile, TmdExercise } from "../TmdParser";
 import { App, IconName, setIcon, TFile } from "obsidian";
 import { TimerWidget } from "./TimerWidget";
@@ -21,76 +22,11 @@ interface TmdEditorProps {
 
 const editorStyles: Record<string, React.CSSProperties> = {
   ...tmdUi,
-  workoutTitleCard: {
-    marginBottom: 12,
-    padding: "18px 20px",
-    border: "1px solid var(--background-modifier-border)",
-    borderRadius: 16,
-    background: "linear-gradient(135deg, var(--background-secondary), var(--background-primary))",
-  },
-  workoutTitle: {
-    margin: 0,
-    fontSize: 28,
-    lineHeight: 1.2,
-  },
-  exerciseHeader: {
-    display: "flex",
-    alignItems: "flex-start",
-    justifyContent: "space-between",
-    gap: 16,
-    marginBottom: 14,
-  },
-  exerciseTitleRow: {
-    display: "flex",
-    alignItems: "center",
-    gap: 10,
-    minWidth: 0,
-  },
-  exerciseBadge: {
-    display: "inline-flex",
-    flex: "0 0 auto",
-    alignItems: "center",
-    justifyContent: "center",
-    width: 30,
-    height: 30,
-    borderRadius: 999,
-    background: "var(--interactive-accent)",
-    color: "var(--text-on-accent)",
-    fontSize: 13,
-    fontWeight: 700,
-  },
-  exerciseName: {
-    margin: 0,
-    overflow: "hidden",
-    fontSize: 21,
-    lineHeight: 1.25,
-    textOverflow: "ellipsis",
-  },
+  ...workoutUi,
   headerActions: {
     display: "flex",
     flex: "0 0 auto",
     gap: 8,
-  },
-  setNumberCell: {
-    width: 1,
-    padding: "8px 10px",
-    borderBottom: "1px solid var(--background-modifier-border)",
-    color: "var(--text-muted)",
-    fontSize: 12,
-    fontWeight: 700,
-    textAlign: "center",
-    verticalAlign: "middle",
-    whiteSpace: "nowrap",
-  },
-  tableInput: {
-    width: "100%",
-    boxSizing: "border-box",
-    padding: "8px 10px",
-    border: "1px solid var(--background-modifier-border)",
-    borderRadius: 8,
-    background: "var(--background-primary)",
-    color: "var(--text-normal)",
-    outline: "none",
   },
   rowActionsCell: {
     width: 1,
@@ -713,12 +649,7 @@ export const TmdEditor: React.FC<TmdEditorProps> = ({ tmd: initialTmd, refTmd, l
           </EditorButton>
         </div>
       )}
-      {tmd.title && (
-        <div style={editorStyles.workoutTitleCard}>
-          <span style={editorStyles.overline}>Тренировка</span>
-          <h2 style={editorStyles.workoutTitle}>{tmd.title}</h2>
-        </div>
-      )}
+      {tmd.title && <WorkoutTitleCard title={tmd.title} />}
       {tmd.preamble && <div style={{ ...editorStyles.note, whiteSpace: "pre-wrap" }}>{tmd.preamble}</div>}
       {tmd.exercises.length === 0 && (
         <EditorButton onClick={() => handleShowAddExercise(-1)} variant="dashed" style={{ width: "100%" }}>
@@ -727,40 +658,34 @@ export const TmdEditor: React.FC<TmdEditorProps> = ({ tmd: initialTmd, refTmd, l
       )}
       {tmd.exercises.map((ex, idx) => (
         <React.Fragment key={idx}>
-          <section style={editorStyles.exerciseCard}>
-            <div style={editorStyles.exerciseHeader}>
-              <div style={editorStyles.exerciseTitleRow}>
-                <span style={editorStyles.exerciseBadge}>{idx + 1}</span>
-                <h3 style={editorStyles.exerciseName}>{ex.name}</h3>
-              </div>
-              <div style={editorStyles.headerActions}>
-                <EditorButton
-                  compact
-                  title={ex.note ? "Редактировать примечание" : "Добавить примечание"}
-                  variant="ghost"
-                  onClick={() => handleEditNote(idx)}
-                >
-                  <ObsidianIcon icon="message-square" />
-                </EditorButton>
-                <EditorButton
-                  compact
-                  title="Редактировать название"
-                  variant="ghost"
-                  onClick={() => handleEditExercise(idx, ex.name)}
-                >
-                  <ObsidianIcon icon="pencil" />
-                </EditorButton>
-                <EditorButton
-                  compact
-                  title="Удалить упражнение"
-                  variant="danger"
-                  onClick={() => handleDeleteExercise(idx)}
-                >
-                  <ObsidianIcon icon="trash-2" />
-                </EditorButton>
-              </div>
+          <WorkoutExerciseCard position={idx + 1} name={ex.name} note={ex.note} actions={(
+            <div style={editorStyles.headerActions}>
+              <EditorButton
+                compact
+                title={ex.note ? "Редактировать примечание" : "Добавить примечание"}
+                variant="ghost"
+                onClick={() => handleEditNote(idx)}
+              >
+                <ObsidianIcon icon="message-square" />
+              </EditorButton>
+              <EditorButton
+                compact
+                title="Редактировать название"
+                variant="ghost"
+                onClick={() => handleEditExercise(idx, ex.name)}
+              >
+                <ObsidianIcon icon="pencil" />
+              </EditorButton>
+              <EditorButton
+                compact
+                title="Удалить упражнение"
+                variant="danger"
+                onClick={() => handleDeleteExercise(idx)}
+              >
+                <ObsidianIcon icon="trash-2" />
+              </EditorButton>
             </div>
-            {ex.note && <div style={editorStyles.note}>{ex.note}</div>}
+          )}>
             <div style={editorStyles.tableWrap}>
               <table style={editorStyles.table}>
                 <tbody>
@@ -864,7 +789,7 @@ export const TmdEditor: React.FC<TmdEditorProps> = ({ tmd: initialTmd, refTmd, l
             <div style={editorStyles.exerciseFooter}>
               <AddSetButton onClick={() => handleAddRow(idx)} />
             </div>
-          </section>
+          </WorkoutExerciseCard>
           <div style={editorStyles.addExerciseBetween}>
             <EditorButton
               onClick={() => handleShowAddExercise(idx)}

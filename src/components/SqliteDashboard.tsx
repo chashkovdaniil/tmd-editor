@@ -1,7 +1,7 @@
 import * as React from "react";
 import { ChevronDown, Database, Settings } from "lucide-react";
-import { SQLITE_PREVIEW_LIMIT, type SchemaObject, type WorkoutDetails, type WorkoutExercise, type WorkoutListRow } from "../sqliteCatalog";
-import { DetailsEmpty, DetailsHeader, ExerciseSets, WorkoutExercises } from "./WorkoutDetails";
+import { SQLITE_PREVIEW_LIMIT, type SchemaObject, type WorkoutDetails, type WorkoutListRow } from "../sqliteCatalog";
+import { DetailsEmpty, WorkoutPage } from "./WorkoutDetails";
 import { WorkoutArchive } from "./WorkoutArchive";
 import { formatScheduleDate, TrainingScheduleSettings } from "./TrainingScheduleSettings";
 import { trainingLabel, upcomingTraining, type TrainingSchedule } from "../trainingSchedule";
@@ -124,12 +124,11 @@ export function SqliteDashboard({ path, version, objects, workouts, syncError, s
   onSaveSchedule: (plan: TrainingSchedule) => Promise<void>;
 }) {
   const [savedSchedule, setSavedSchedule] = React.useState(schedule);
-  type Page = "workouts" | "settings" | "workout" | "exercise";
+  type Page = "workouts" | "settings" | "workout";
   const [page, setPage] = React.useState<Page>("workouts");
   const [motion, setMotion] = React.useState<"forward" | "back">();
   const [hasSettings, setHasSettings] = React.useState(false);
   const [selectedWorkout, setSelectedWorkout] = React.useState<WorkoutListRow | null>(null);
-  const [selectedExercise, setSelectedExercise] = React.useState<WorkoutExercise | null>(null);
   const [details, setDetails] = React.useState<WorkoutDetails | null>();
   const [detailsError, setDetailsError] = React.useState(false);
   const root = React.useRef<HTMLElement>(null);
@@ -166,7 +165,7 @@ export function SqliteDashboard({ path, version, objects, workouts, syncError, s
 
   // Refresh open details only when this dashboard receives a new database snapshot.
   // Ignore responses after navigation or a newer snapshot.
-  const workoutId = page === "workout" || page === "exercise" ? selectedWorkout?.id : undefined;
+  const workoutId = page === "workout" ? selectedWorkout?.id : undefined;
   React.useEffect(() => {
     if (workoutId === undefined) return;
     let active = true;
@@ -180,7 +179,6 @@ export function SqliteDashboard({ path, version, objects, workouts, syncError, s
   }, [workoutId, workouts, loadWorkout]);
 
   const archiveRow = workouts?.find(row => row.id === selectedWorkout?.id);
-  const exercise = details?.exercises.find(item => item.id === selectedExercise?.id);
   const onSettings = page === "settings";
 
   const next = savedSchedule ? upcomingTraining(savedSchedule, undefined, 1)[0] : undefined;
@@ -223,31 +221,18 @@ export function SqliteDashboard({ path, version, objects, workouts, syncError, s
               closeSettings(true);
             }} />
         </div>}
-        {(page === "workout" || page === "exercise") && (
-          <div data-tmd-page="workout" hidden={page !== "workout"}
-            data-tmd-motion={page === "workout" ? motion : undefined}>
-            <DetailsHeader title={details?.title || archiveRow?.title || selectedWorkout?.title || "Тренировка"}
-              backLabel="Назад к списку тренировок" onBack={() => back("workouts")} />
-            {detailsError && <Alert role="status" variant="destructive"><AlertDescription>
-              Не удалось прочитать тренировку из SQLite.
-            </AlertDescription></Alert>}
-            {details ? <WorkoutExercises workout={details} onOpen={(item, trigger) => {
-              setSelectedExercise(item);
-              forward("exercise", trigger);
-            }} /> : !detailsError && (details === null
-              ? <DetailsEmpty>Тренировка больше не найдена в базе.</DetailsEmpty>
-              : <p role="status" className="tmd-text-sm tmd-text-muted-foreground">Загружаю тренировку…</p>)}
-          </div>
-        )}
-        {page === "exercise" && (
-          <div data-tmd-page="exercise" data-tmd-motion={motion}>
-            <DetailsHeader title={exercise?.name || selectedExercise?.name || "Упражнение"}
-              backLabel="Назад к упражнениям" onBack={() => back("workout")} />
-            {detailsError && <Alert role="status" variant="destructive"><AlertDescription>
-              Не удалось обновить подходы из SQLite.
-            </AlertDescription></Alert>}
-            {exercise ? <ExerciseSets exercise={exercise} />
-              : !detailsError && <DetailsEmpty>Упражнение больше не найдено в тренировке.</DetailsEmpty>}
+        {page === "workout" && (
+          <div data-tmd-page="workout" data-tmd-motion={motion}>
+            <WorkoutPage workout={details ?? undefined} date={details?.date ?? selectedWorkout?.date}
+              title={details?.title || archiveRow?.title || selectedWorkout?.title || "Тренировка"}
+              onBack={() => back("workouts")}>
+              {detailsError && <Alert role="status" variant="destructive"><AlertDescription>
+                Не удалось прочитать тренировку из SQLite.
+              </AlertDescription></Alert>}
+              {!details && !detailsError && (details === null
+                ? <DetailsEmpty>Тренировка больше не найдена в базе.</DetailsEmpty>
+                : <p role="status" className="tmd-text-sm tmd-text-muted-foreground">Загружаю тренировку…</p>)}
+            </WorkoutPage>
           </div>
         )}
       </main>
