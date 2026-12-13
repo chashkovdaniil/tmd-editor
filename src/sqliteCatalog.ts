@@ -92,6 +92,12 @@ export function isSqliteDashboardMarker(contents: string): boolean {
   return contents.trim() === DASHBOARD_MARKER;
 }
 
+export interface WorkoutListRow {
+  id: number;
+  date: string;
+  title: string | null;
+}
+
 type Cell = string | number | null | Uint8Array;
 export interface SchemaObject {
   type: string;
@@ -155,7 +161,11 @@ export async function readSqliteDashboard(vault: Pick<Vault, "adapter">, file: T
       }
     }
     const version = Number(db.exec("PRAGMA user_version")[0]?.values[0]?.[0] ?? 0);
-    return { path, version, objects };
+    const workouts: WorkoutListRow[] | null = objects.some(o => o.type === "table" && o.name === "workouts")
+      ? (db.exec("SELECT id, workout_date, title FROM main.workouts ORDER BY workout_date DESC, id DESC")[0]?.values ?? [])
+        .map(([id, date, title]) => ({ id: Number(id), date: String(date), title: typeof title === "string" ? title : null }))
+      : null;
+    return { path, version, objects, workouts };
   } finally {
     db.close();
   }

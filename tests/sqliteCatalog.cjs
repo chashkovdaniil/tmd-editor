@@ -5,6 +5,7 @@ const test = require("node:test");
 const vm = require("node:vm");
 const { build } = require("esbuild");
 const initSqlJs = require("sql.js");
+const { renderToStaticMarkup } = require("react-dom/server");
 
 function loadPlugin(files = new Map(), folderPaths = [], bundle = fs.readFileSync(path.join(__dirname, "../dist/main.js"), "utf8")) {
   class TFolder {
@@ -245,6 +246,8 @@ test("opening main.tmd reads its sibling schema and sample rows without writing"
   assert.equal(props.path, dbPath);
   const exercises = props.objects.find(o => o.name === "exercises");
   assert.equal(props.version, 2);
+  assert.equal(props.workouts.length, 0);
+  assert.match(renderToStaticMarkup(viewState(view)), /В SQLite пока нет тренировок/);
   assert.ok(props.objects.some(o => o.name === "muscle_groups"));
   const sets = props.objects.find(o => o.name === "workout_sets");
   assert.equal(sets.foreignKeys[0][1], "workout_exercises");
@@ -276,6 +279,8 @@ test("opening main.tmd reads its sibling schema and sample rows without writing"
   assert.ok(objects.some(o => o.type === "view" && o.name === "names_view"));
   assert.ok(objects.some(o => o.type === "index" && o.name === "names"));
   assert.ok(objects.some(o => o.type === "trigger" && o.name === "names_trigger"));
+  assert.equal(viewState(view).props.workouts, null);
+  assert.match(renderToStaticMarkup(viewState(view)), /Для списка тренировок нужна схема SQLite v2/);
   assert.equal(files.get(dbPath), replacement);
 });
 
@@ -358,4 +363,55 @@ test("v1 is left unchanged on startup and can be upgraded explicitly with its ca
     copy.run("ROLLBACK");
     assert.deepEqual(copy.exec("PRAGMA foreign_key_check"), []);
   } finally { copy.close(); }
+});
+
+test("main.tmd shows all workouts with the current year's months above nested archived years", async () => {
+  const SQL = await initSqlJs();
+  const db = new SQL.Database();
+  const year = new Date().getFullYear();
+  try {
+    db.run(sqlFile("catalog-v1.sql"));
+    db.run(sqlFile("workouts-v2.sql"));
+    const add = (id, when, title) => db.run(
+      "INSERT INTO workouts (id, workout_date, title) VALUES (?, ?, ?)", [id, when, title],
+    );
+    add(1, `${year - 2}-01-01`, "Старая");
+    add(2, `${year - 1}-02-01`, "Архив за февраль");
+    add(3, `${year - 1}-12-02`, "Архив за декабрь");
+    add(4, `${year}-08-02`, null);
+    add(5, `${year}-12-02`, "Утренняя");
+    add(6, `${year}-12-02`, "Вечерняя");
+    for (let i = 0; i < 21; i++) add(i + 100, `${year}-03-01`, "Мартовская " + i);
+    const bytes = Uint8Array.from(db.export()).buffer;
+    const { plugin, files, folders, fireReady, createView } = loadPlugin(
+      new Map([[catalogPath, bytes]]), ["Тренировки"], await bundleForViews(),
+    );
+    await plugin.onload();
+    await fireReady();
+    const view = createView();
+    await view.onLoadFile({ name: "main.tmd", parent: folders[0], path: mainPath });
+    const mounted = viewState(view);
+    assert.equal(mounted.props.workouts.length, 27, "the list is not limited by SQL preview");
+    assert.equal(mounted.props.workouts[0].id, 6);
+    assert.equal(mounted.props.workouts[1].id, 5);
+    const markup = renderToStaticMarkup(mounted);
+    const start = markup.indexOf("Текущий год");
+    const archive = markup.indexOf("Архив по годам");
+    assert.ok(start !== -1 && archive > start);
+    const currentMarkup = markup.slice(start, archive);
+    assert.match(currentMarkup, /<details open=""[^>]*><summary[^>]*><strong>Декабрь/);
+    assert.ok(currentMarkup.indexOf("Декабрь") < currentMarkup.indexOf("Август"));
+    assert.ok(currentMarkup.indexOf("Август") < currentMarkup.indexOf("Март"));
+    assert.match(currentMarkup, /Мартовская 0</);
+    assert.ok(currentMarkup.indexOf("Вечерняя") < currentMarkup.indexOf("Утренняя"));
+    const oldMarkup = markup.slice(archive);
+    assert.match(oldMarkup, new RegExp(
+      '<details style="[^"]+"><summary[^>]*><strong>' + (year - 1) +
+      '</strong>.*?<details style="[^"]+"><summary[^>]*><strong>Декабрь</strong>',
+    ));
+    assert.ok(oldMarkup.indexOf("Архив за декабрь") < oldMarkup.indexOf("Архив за февраль"));
+    assert.ok(oldMarkup.indexOf("Архив за февраль") < oldMarkup.indexOf("Старая"));
+    assert.equal(files.get(catalogPath), bytes);
+    assert.equal(files.size, 2, "opening the list must not create companion JSON files");
+  } finally { db.close(); }
 });

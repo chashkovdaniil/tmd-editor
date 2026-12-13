@@ -58,9 +58,12 @@ to a copy with a client that stops on the first error (e.g.
 and `PRAGMA foreign_key_check` has no rows. The v2 script adds tables without
 rewriting the catalog rows.
 
-The marked `main.tmd` only reads the neighboring database. It displays the
-schema and up to 20 rows per table; **Обновить** rereads the file. It does not
-write anything. An existing `main.tmd` without the marker is not converted
+The marked `main.tmd` only reads the neighboring database. It lists all SQLite
+workouts newest first. The current year shows months directly (with the newest
+populated month initially open); the archive below it groups other years into
+collapsible years and months. **Схема SQLite** opens the schema and up to 20
+sample rows per table. **Обновить** rereads the file. The view does not write
+anything or show JSON workouts. An existing `main.tmd` without the marker is not converted
 or overwritten. The old `TMD-SQLite-test.sqlite` and any existing
 `workouts.sqlite` are left untouched. WASM is bundled for offline use.
 
