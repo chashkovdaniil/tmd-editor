@@ -1,9 +1,10 @@
 import { TFolder, type TFile, type Vault } from "obsidian";
 import initSqlJs from "sql.js/dist/sql-wasm-browser.js";
 import wasmBase64 from "sql.js/dist/sql-wasm-browser.wasm";
+import catalogSchema from "./sql/catalog-v1.sql";
 
 const WORKOUTS_FOLDER = "Тренировки";
-const DEMO_FILENAME = "TMD-SQLite-test.sqlite";
+const CATALOG_FILENAME = "workouts.sqlite";
 const DASHBOARD_FILENAME = "main.tmd";
 const DASHBOARD_MARKER = "<!-- tmd-editor:sqlite-dashboard:v1 -->";
 export const SQLITE_PREVIEW_LIMIT = 20;
@@ -21,9 +22,9 @@ function getEngine() {
   return engine;
 }
 
-type DemoVault = Pick<Vault, "adapter" | "getAllLoadedFiles" | "createFolder" | "createBinary" | "readBinary" | "create">;
+type CatalogVault = Pick<Vault, "adapter" | "getAllLoadedFiles" | "createFolder" | "createBinary" | "readBinary" | "create">;
 
-async function resolveFolder(vault: DemoVault): Promise<string> {
+async function resolveFolder(vault: CatalogVault): Promise<string> {
   const folders = vault.getAllLoadedFiles().filter(
     file => file instanceof TFolder && file.name === WORKOUTS_FOLDER,
   );
@@ -36,17 +37,14 @@ async function resolveFolder(vault: DemoVault): Promise<string> {
   return WORKOUTS_FOLDER;
 }
 
-async function ensureDatabase(vault: DemoVault, path: string) {
+async function ensureDatabase(vault: CatalogVault, path: string) {
   if (await vault.adapter.exists(path)) return { status: "exists", path } as const;
 
   const { Database } = await getEngine();
   const db = new Database();
   let bytes: ArrayBuffer;
   try {
-    db.run("CREATE TABLE test_exercises (id INTEGER PRIMARY KEY, name TEXT NOT NULL)");
-    db.run("INSERT INTO test_exercises (id, name) VALUES (?, ?), (?, ?)", [
-      1, "Жим лёжа", 2, "Присед со штангой",
-    ]);
+    db.run(catalogSchema);
     bytes = new Uint8Array(db.export()).buffer;
   } finally {
     db.close();
@@ -57,9 +55,13 @@ async function ensureDatabase(vault: DemoVault, path: string) {
   const file = await vault.createBinary(path, bytes);
   const reopened = new Database(new Uint8Array(await vault.readBinary(file)));
   try {
-    const rows = reopened.exec("SELECT id, name FROM test_exercises ORDER BY id")[0]?.values;
-    if (JSON.stringify(rows) !== JSON.stringify([[1, "Жим лёжа"], [2, "Присед со штангой"]])) {
-      throw new Error("Содержимое тестовой таблицы не прошло проверку.");
+    const version = reopened.exec("PRAGMA user_version")[0]?.values[0]?.[0];
+    const result = reopened.exec("PRAGMA quick_check")[0]?.values[0]?.[0];
+    const count = reopened.exec(
+      "SELECT (SELECT count(*) FROM exercises) + (SELECT count(*) FROM muscle_groups)",
+    )[0]?.values[0]?.[0];
+    if (version !== 1 || result !== "ok" || count !== 0) {
+      throw new Error("Схема каталога SQLite не прошла проверку.");
     }
   } finally {
     reopened.close();
@@ -67,9 +69,9 @@ async function ensureDatabase(vault: DemoVault, path: string) {
   return { status: "created", path } as const;
 }
 
-export async function createSqliteDemo(vault: DemoVault) {
+export async function prepareSqliteCatalog(vault: CatalogVault) {
   const folder = await resolveFolder(vault);
-  const database = await ensureDatabase(vault, `${folder}/${DEMO_FILENAME}`);
+  const database = await ensureDatabase(vault, `${folder}/${CATALOG_FILENAME}`);
   const dashboardPath = `${folder}/${DASHBOARD_FILENAME}`;
   if (!(await vault.adapter.exists(dashboardPath))) {
     await vault.create(dashboardPath, DASHBOARD_MARKER + "\n");
@@ -100,13 +102,13 @@ export interface SchemaObject {
 
 export async function readSqliteDashboard(vault: Pick<Vault, "adapter">, file: TFile) {
   if (!file.parent) throw new Error("Папка базы не найдена.");
-  const path = `${file.parent.path}/${DEMO_FILENAME}`;
+  const path = `${file.parent.path}/${CATALOG_FILENAME}`;
   if (!(await vault.adapter.exists(path))) {
-    throw new Error(`Не найден файл ${DEMO_FILENAME} рядом с main.tmd.`);
+    throw new Error(`Не найден файл ${CATALOG_FILENAME} рядом с main.tmd.`);
   }
   const bytes = new Uint8Array(await vault.adapter.readBinary(path));
   if (bytes.length < 100 || String.fromCharCode(...bytes.subarray(0, 16)) !== "SQLite format 3\0") {
-    throw new Error(`Файл ${DEMO_FILENAME} не похож на базу SQLite.`);
+    throw new Error(`Файл ${CATALOG_FILENAME} не похож на базу SQLite.`);
   }
 
   const { Database } = await getEngine();

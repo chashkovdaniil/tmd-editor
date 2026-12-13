@@ -9,7 +9,7 @@ await build({
   outfile: "dist/main.js",
   platform: "node",
   external: ["obsidian"],
-  loader: { ".wasm": "base64" },
+  loader: { ".wasm": "base64", ".sql": "text" },
   define: { "process.env.NODE_ENV": JSON.stringify("production") },
   banner: { js: `/*! sql.js license\n${license.trim()}\n*/` },
 });

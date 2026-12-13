@@ -2,7 +2,7 @@ import { FileView, Notice, TFile, WorkspaceLeaf } from "obsidian";
 import * as React from "react";
 import * as ReactDOM from "react-dom";
 import { SqliteDashboard } from "./components/SqliteDashboard";
-import { isSqliteDashboardCandidate, isSqliteDashboardMarker, readSqliteDashboard } from "./sqliteDemo";
+import { isSqliteDashboardCandidate, isSqliteDashboardMarker, readSqliteDashboard } from "./sqliteCatalog";
 import { TmdEditor } from "./components/TmdEditor";
 import { loadExerciseCatalog } from "./exerciseCatalog";
 import type TmdPlugin from "./main";

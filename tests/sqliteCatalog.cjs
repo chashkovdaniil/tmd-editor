@@ -85,50 +85,76 @@ function loadPlugin(files = new Map(), folderPaths = [], bundle = fs.readFileSyn
   };
 }
 
-const filename = "TMD-SQLite-test.sqlite";
-const demoPath = `Тренировки/${filename}`;
+const filename = "workouts.sqlite";
+const oldTestName = "TMD-SQLite-test.sqlite";
+const catalogPath = `Тренировки/${filename}`;
 const mainPath = "Тренировки/main.tmd";
 const marker = "<!-- tmd-editor:sqlite-dashboard:v1 -->\n";
 
-test("built plugin creates and reads the SQLite demo offline after layout is ready", async () => {
+test("built plugin creates an empty production catalog offline after layout is ready", async () => {
   const workout = "Тренировки/13.12.26.tmd";
   const original = "[[13.12.26]]";
+  const existing = new Map([
+    [workout, original],
+    ["Тренировки/13.12.26.json", "[]"],
+    ["Тренировки/Данные/Упражнения.json", '[{"id":42,"name":"Жим лёжа","1RM":100}]'],
+    ["Тренировки/Данные/Категории.json", '[{"id":3,"name":"Грудь"}]'],
+    ["Тренировки/" + oldTestName, "old experiment"],
+  ]);
   const { plugin, commands, notices, files, fireReady } = loadPlugin(
-    new Map([[workout, original]]), ["Тренировки"],
+    new Map(existing), ["Тренировки"],
   );
   await plugin.onload();
-  assert.equal(files.size, 1, "no writes before workspace readiness");
-  const demo = commands.find(command => command.id === "create-sqlite-test");
-  assert.ok(demo);
-  await Promise.all([fireReady(), demo.callback()]);
-  assert.equal(files.size, 3);
+  assert.deepEqual(files, existing, "no writes before workspace readiness");
+  const prepare = commands.find(command => command.id === "prepare-sqlite-catalog");
+  assert.ok(prepare);
+  await Promise.all([fireReady(), prepare.callback()]);
+  assert.equal(files.size, existing.size + 2);
+  for (const [file, contents] of existing) assert.equal(files.get(file), contents);
   assert.equal(files.get(mainPath), marker);
   assert.equal(files.get(workout), original);
-  const bytes = files.get(demoPath);
+  const bytes = files.get(catalogPath);
   assert.ok(bytes);
   assert.equal(Buffer.from(bytes).subarray(0, 16).toString(), "SQLite format 3\0");
-  assert.match(notices[0], /test_exercises, 2 строки/);
-  await demo.callback();
-  assert.equal(files.get(demoPath), bytes);
+  assert.match(notices[0], /создан пустой каталог SQLite/);
+  const SQL = await initSqlJs();
+  const db = new SQL.Database(new Uint8Array(bytes));
+  try {
+    assert.equal(db.exec("PRAGMA user_version")[0].values[0][0], 1);
+    assert.deepEqual(db.exec("SELECT name FROM sqlite_schema WHERE type='table' ORDER BY name")[0].values,
+      [["exercises"], ["muscle_groups"]]);
+    assert.deepEqual(db.exec("SELECT (SELECT count(*) FROM exercises), (SELECT count(*) FROM muscle_groups)")[0].values,
+      [[0, 0]], "no seed or import in the SQLite catalog");
+    db.run("PRAGMA foreign_keys = ON");
+    db.run("INSERT INTO muscle_groups (id, name) VALUES (9, 'Грудь')");
+    db.run("INSERT INTO exercises (id, name, muscle_group_id, one_rep_max, aliases_json) VALUES (?, ?, ?, ?, ?)",
+      [42, "Жим лёжа", 9, 100, '["Жим штанги"]']);
+    assert.throws(() => db.run("INSERT INTO exercises (name, muscle_group_id) VALUES ('Тяга', 999)"), /FOREIGN KEY/);
+    assert.throws(() => db.run("DELETE FROM muscle_groups WHERE id=9"), /FOREIGN KEY/);
+    assert.throws(() => db.run("INSERT INTO exercises (name, aliases_json) VALUES ('Тяга', '{}')"), /CHECK/);
+    assert.deepEqual(db.exec("PRAGMA foreign_key_check"), []);
+  } finally { db.close(); }
+  await prepare.callback();
+  assert.equal(files.get(catalogPath), bytes);
   assert.match(notices.at(-1), /уже есть.*не изменён/);
 });
 
-test("existing demo bytes are untouched when the dashboard is missing", async () => {
-  const { plugin, notices, files, fireReady } = loadPlugin(new Map([[demoPath, "keep"]]), ["Тренировки"]);
+test("existing catalog bytes are untouched when the dashboard is missing", async () => {
+  const { plugin, notices, files, fireReady } = loadPlugin(new Map([[catalogPath, "keep"]]), ["Тренировки"]);
   await plugin.onload();
   await fireReady();
-  assert.equal(files.get(demoPath), "keep");
+  assert.equal(files.get(catalogPath), "keep");
   assert.equal(files.get(mainPath), marker);
   assert.match(notices[0], /main.tmd.*обзор/);
 });
 
 test("existing nested folder is used and the old root demo is not touched", async () => {
-  const { plugin, files, folders, fireReady } = loadPlugin(new Map([[filename, "old"]]), ["Спорт/Тренировки"]);
+  const { plugin, files, folders, fireReady } = loadPlugin(new Map([[oldTestName, "old"]]), ["Спорт/Тренировки"]);
   await plugin.onload();
   await fireReady();
   assert.ok(files.has(`Спорт/Тренировки/${filename}`));
   assert.equal(files.get("Спорт/Тренировки/main.tmd"), marker);
-  assert.equal(files.get(filename), "old");
+  assert.equal(files.get(oldTestName), "old");
   assert.equal(folders.length, 1);
 });
 
@@ -137,7 +163,7 @@ test("absent workout folder is created in the vault root", async () => {
   await plugin.onload();
   await fireReady();
   assert.equal(folders[0].path, "Тренировки");
-  assert.ok(files.has(demoPath));
+  assert.ok(files.has(catalogPath));
 });
 
 test("ambiguous nested folders are not guessed", async () => {
@@ -163,14 +189,14 @@ test("a pre-existing main.tmd is not overwritten or converted", async () => {
   await plugin.onload();
   await fireReady();
   assert.equal(files.get(mainPath), ordinaryWorkout);
-  assert.ok(files.has(demoPath));
+  assert.ok(files.has(catalogPath));
 });
 
 test("when both files are already present, startup has no writes or notices", async () => {
-  const { plugin, files, notices, fireReady } = loadPlugin(new Map([[mainPath, marker], [demoPath, "keep"]]), ["Тренировки"]);
+  const { plugin, files, notices, fireReady } = loadPlugin(new Map([[mainPath, marker], [catalogPath, "keep"]]), ["Тренировки"]);
   await plugin.onload();
   await fireReady();
-  assert.deepEqual([...files], [[mainPath, marker], [demoPath, "keep"]]);
+  assert.deepEqual([...files], [[mainPath, marker], [catalogPath, "keep"]]);
   assert.deepEqual(notices, []);
 });
 
@@ -184,7 +210,7 @@ function bundleForViews() {
     write: false,
     platform: "node",
     external: ["obsidian"],
-    loader: { ".wasm": "base64" },
+    loader: { ".wasm": "base64", ".sql": "text" },
     define: { "process.env.NODE_ENV": JSON.stringify("production") },
     plugins: [{
       name: "capture-view",
@@ -217,9 +243,11 @@ test("opening main.tmd reads its sibling schema and sample rows without writing"
   await view.onLoadFile(file);
   const props = viewState(view).props;
   assert.equal(props.path, dbPath);
-  assert.equal(props.objects[0].name, "test_exercises");
-  assert.match(props.objects[0].ddl, /name TEXT NOT NULL/);
-  assert.equal(JSON.stringify(props.objects[0].preview.rows), '[[1,"Жим лёжа"],[2,"Присед со штангой"]]');
+  const exercises = props.objects.find(o => o.name === "exercises");
+  assert.ok(props.objects.some(o => o.name === "muscle_groups"));
+  assert.match(exercises.ddl, /name TEXT NOT NULL/);
+  assert.equal(exercises.foreignKeys[0][1], "muscle_groups");
+  assert.equal(exercises.preview.rows.length, 0);
   assert.deepEqual([...files], before, "no companion JSON or changes to the database");
 
   // Model a new file arriving through sync before main.tmd is reopened.

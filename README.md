@@ -18,27 +18,35 @@
 
 ---
 
-## SQLite smoke test
+## SQLite catalog (prepared separately from workouts)
 
-Once Obsidian's workspace is ready, the plugin creates `TMD-SQLite-test.sqlite`
-in «Тренировки» if the file is absent. It prefers the root «Тренировки» folder,
-or a single existing nested folder with that name. If no such folder exists
-it creates «Тренировки» at the vault root. If multiple nested folders match
-and there is no root match, it stops without writing. To retry manually, use
-**Создать тестовую базу SQLite** in the command palette.
+After layout is ready, the plugin creates `Тренировки/workouts.sqlite` and
+the `main.tmd` overview in the same folder if missing. It prefers a root
+«Тренировки» folder, otherwise a single existing nested folder with that name.
+If none exists it creates the root folder. If several nested folders match
+with no root match, nothing is created. **Подготовить каталог SQLite** retries
+the same setup from the command palette.
 
-The file contains the `test_exercises` table with two sample rows and is
-read back after creation. The plugin also creates a marked `main.tmd` in the
-same folder if it is absent. Open it to inspect the neighboring database:
-tables, column types, keys, views, indexes, triggers, CREATE statements, and
-up to 20 sample rows per table. Opening it or clicking **Обновить** reads a
-fresh snapshot; neither action saves anything. A pre-existing unmarked
-`main.tmd` is never replaced and remains a regular workout file.
-Existing database files are never replaced either. sql.js and its
-WebAssembly are bundled, with no external download at runtime. The command
-does not read or change workouts or their exercise catalog. This experimental
-file is not the storage for workouts. Use a test vault first; iCloud may sync
-the file just like any other file in the vault.
+The catalog starts empty, with schema version 1 from
+[`src/sql/catalog-v1.sql`](src/sql/catalog-v1.sql): `exercises` and
+`muscle_groups`. Exercise IDs can be copied unchanged from the JSON catalog;
+`one_rep_max` and `aliases_json` can preserve its optional `1RM` and
+`aliases` fields. `muscle_group_id` is an optional link to the primary
+muscle group. Do not copy `category_id` as a muscle group ID unless you've
+verified the mapping. Enable `PRAGMA foreign_keys = ON` on any connection
+you use to import data, and run `PRAGMA foreign_key_check` after import.
+The same schema can initialize a fresh SQLite file outside Obsidian.
+
+The marked `main.tmd` only reads the neighboring database. It displays the
+schema and up to 20 rows per table; **Обновить** rereads the file. It does not
+write anything. An existing `main.tmd` without the marker is not converted
+or overwritten. The old `TMD-SQLite-test.sqlite` and any existing
+`workouts.sqlite` are left untouched. WASM is bundled for offline use.
+
+**No migration or cutover.** Normal workout files and the existing exercise
+picker still use their JSON code paths. The plugin does not copy data into
+SQLite. Populate it separately, preferably from one device while iCloud
+syncs, not through concurrent writes on different devices.
 
 ## Workout files
 

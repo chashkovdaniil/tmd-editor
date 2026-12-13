@@ -1,5 +1,5 @@
 import * as React from "react";
-import { SQLITE_PREVIEW_LIMIT, type SchemaObject } from "../sqliteDemo";
+import { SQLITE_PREVIEW_LIMIT, type SchemaObject } from "../sqliteCatalog";
 
 const kinds: Record<string, string> = {
   table: "Таблица",

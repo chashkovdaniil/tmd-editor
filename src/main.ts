@@ -1,5 +1,5 @@
 import { App, Notice, Plugin, PluginSettingTab, Setting, TFile, TFolder } from "obsidian";
-import { createSqliteDemo } from "./sqliteDemo";
+import { prepareSqliteCatalog } from "./sqliteCatalog";
 import { WorkoutStore } from "./workoutStore";
 import { TmdView, TMD_VIEW_TYPE } from "./TmdView";
 
@@ -29,15 +29,15 @@ export default class TmdPlugin extends Plugin {
     this.registerView(TMD_VIEW_TYPE, leaf => new TmdView(leaf, this, store));
     this.registerExtensions(["tmd"], TMD_VIEW_TYPE);
 
-    let sqliteDemoRunning = false;
-    const runSqliteDemo = async (manual: boolean) => {
-      if (this.unloaded || sqliteDemoRunning) return;
-      sqliteDemoRunning = true;
+    let sqliteCatalogRunning = false;
+    const runSqliteCatalog = async (manual: boolean) => {
+      if (this.unloaded || sqliteCatalogRunning) return;
+      sqliteCatalogRunning = true;
       try {
-        const result = await createSqliteDemo(this.app.vault);
+        const result = await prepareSqliteCatalog(this.app.vault);
         const { status, path } = result;
         if (status === "created") {
-          new Notice(`${path}: таблица test_exercises, 2 строки. Запись и чтение проверены.`);
+          new Notice(`${path}: создан пустой каталог SQLite.`);
         } else if (manual) {
           new Notice(`Файл ${path} уже есть. Он не изменён.`);
         }
@@ -45,17 +45,17 @@ export default class TmdPlugin extends Plugin {
           new Notice(`${result.dashboardPath}: обзор структуры SQLite.`);
         }
       } catch (error) {
-        new Notice("Ошибка проверки SQLite: " + String(error));
+        new Notice("Не удалось подготовить каталог SQLite: " + String(error));
       } finally {
-        sqliteDemoRunning = false;
+        sqliteCatalogRunning = false;
       }
     };
     this.addCommand({
-      id: "create-sqlite-test",
-      name: "Создать тестовую базу SQLite",
-      callback: () => runSqliteDemo(true),
+      id: "prepare-sqlite-catalog",
+      name: "Подготовить каталог SQLite",
+      callback: () => runSqliteCatalog(true),
     });
-    this.app.workspace.onLayoutReady(() => runSqliteDemo(false));
+    this.app.workspace.onLayoutReady(() => runSqliteCatalog(false));
 
     this.registerEvent(this.app.workspace.on("file-menu", (menu, file) => {
       const folder = file instanceof TFolder ? file : file.parent;
