@@ -190,3 +190,12 @@ GitHub Actions uses the same entrypoint:
 ## Feedback
 
 Feel free to send your suggestions and feedback — the plugin is actively developed! 
+
+
+### SQLite screen components
+
+`main.tmd` uses the shadcn/ui New York registry Card, Button, Badge and Table
+components vendored under `src/components/shadcn/`. Their theme maps to
+Obsidian's CSS variables in `src/styles/main-shadcn.css`. The build embeds the
+compiled CSS in `main.js`; Tailwind is prefixed and scoped to this view, with
+no Preflight/reset. The existing JSON editor is not affected.

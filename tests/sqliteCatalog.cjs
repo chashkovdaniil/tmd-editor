@@ -212,7 +212,7 @@ function bundleForViews() {
     platform: "node",
     external: ["obsidian"],
     loader: { ".wasm": "base64", ".sql": "text" },
-    define: { "process.env.NODE_ENV": JSON.stringify("production") },
+    define: { "process.env.NODE_ENV": JSON.stringify("production"), __TMD_SHADCN_CSS__: JSON.stringify("") },
     plugins: [{
       name: "capture-view",
       setup(build) {
@@ -395,6 +395,10 @@ test("main.tmd shows all workouts with the current year's months above nested ar
     assert.equal(mounted.props.workouts[0].id, 6);
     assert.equal(mounted.props.workouts[1].id, 5);
     const markup = renderToStaticMarkup(mounted);
+    assert.match(markup, /class="tmd-shadcn"/);
+    assert.match(markup, /data-slot="card"/);
+    assert.match(markup, /data-slot="button"/);
+    assert.match(markup, /data-slot="badge"/);
     assert.doesNotMatch(markup, /Текущий год/);
     const start = markup.indexOf('<section aria-label="Тренировки этого года"');
     const archive = markup.indexOf("Архив по годам");
@@ -409,12 +413,27 @@ test("main.tmd shows all workouts with the current year's months above nested ar
     assert.ok(currentMarkup.indexOf("Вечерняя") < currentMarkup.indexOf("Утренняя"));
     const oldMarkup = markup.slice(archive);
     assert.match(oldMarkup, new RegExp(
-      '<details style="[^"]+"><summary[^>]*><strong>' + (year - 1) +
-      '</strong>.*?<details style="[^"]+"><summary[^>]*><strong>Декабрь</strong>',
+      '<details><summary[^>]*><strong>' + (year - 1) +
+      '</strong>.*?<details><summary[^>]*><strong>Декабрь</strong>',
     ));
     assert.ok(oldMarkup.indexOf("Архив за декабрь") < oldMarkup.indexOf("Архив за февраль"));
     assert.ok(oldMarkup.indexOf("Архив за февраль") < oldMarkup.indexOf("Старая"));
     assert.equal(files.get(catalogPath), bytes);
     assert.equal(files.size, 2, "opening the list must not create companion JSON files");
   } finally { db.close(); }
+});
+
+
+test("shadcn styles use Obsidian variables and all selectors are scoped to main.tmd", async () => {
+  const postcss = require("postcss");
+  const { buildMainStyles } = await import("../scripts/shadcn-styles.mjs");
+  const css = await buildMainStyles();
+  assert.match(css, /--tmd-card:\s*var\(--background-primary\)/);
+  assert.match(css, /--tmd-secondary:\s*var\(--background-secondary\)/);
+  assert.match(css, /--tmd-primary:\s*var\(--interactive-accent\)/);
+  assert.match(css, /\.tmd-rounded-xl/);
+  assert.match(css, /\.tmd-bg-secondary/);
+  postcss.parse(css).walkRules(rule => {
+    for (const selector of rule.selectors) assert.ok(selector.startsWith(".tmd-shadcn"), selector);
+  });
 });

@@ -1,0 +1,42 @@
+/* Only the SQLite screen supplies these aliases; Obsidian owns both palettes. */
+.tmd-shadcn {
+  --tmd-background: var(--background-primary);
+  --tmd-foreground: var(--text-normal);
+  --tmd-card: var(--background-primary);
+  --tmd-secondary: var(--background-secondary);
+  --tmd-muted-foreground: var(--text-muted);
+  --tmd-primary: var(--interactive-accent);
+  --tmd-primary-foreground: var(--text-on-accent);
+  --tmd-border: var(--background-modifier-border);
+  --tmd-hover: var(--background-modifier-hover, var(--background-secondary));
+  --tmd-destructive: var(--text-error);
+  --tw-ring-inset: ;
+  --tw-ring-offset-width: 0px;
+  --tw-ring-offset-color: transparent;
+  --tw-ring-color: var(--tmd-primary);
+  --tw-ring-offset-shadow: 0 0 #0000;
+  --tw-ring-shadow: 0 0 #0000;
+  --tw-shadow: 0 0 #0000;
+  --tw-translate-x: 0;
+  --tw-translate-y: 0;
+  --tw-rotate: 0;
+  --tw-skew-x: 0;
+  --tw-skew-y: 0;
+  --tw-scale-x: 1;
+  --tw-scale-y: 1;
+}
+.tmd-shadcn {
+  color: var(--tmd-foreground);
+}
+.tmd-shadcn [data-slot="card"],
+.tmd-shadcn [data-slot="badge"],
+.tmd-shadcn [data-slot="button"] {
+  box-sizing: border-box;
+  border-style: solid;
+  border-color: var(--tmd-border);
+}
+.tmd-shadcn [data-slot="button"] { cursor: pointer; }
+.tmd-shadcn table { border-collapse: separate; border-spacing: 0; }
+.tmd-shadcn tr { border-style: solid; border-width: 0; border-color: var(--tmd-border); }
+.tmd-shadcn summary:focus-visible { outline: 2px solid var(--tmd-primary); outline-offset: -2px; }
+@tailwind utilities;
