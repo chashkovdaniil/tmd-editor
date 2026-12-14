@@ -28,14 +28,15 @@ class Modal {
 }
 
 const js = buildSync({
-  absWorkingDir: path.join(__dirname, ".."), stdin: { contents: "export * from \"./src/components/TmdModal\"; export * from \"./src/modalKeyboardFit\";", resolveDir: path.join(__dirname, ".."), loader: "ts" },
+  absWorkingDir: path.join(__dirname, ".."), stdin: { contents: "export * from \"./src/components/TmdModal\"; export * from \"./src/modalKeyboardFit\"; export * from \"./src/components/DateInput\";", resolveDir: path.join(__dirname, ".."), loader: "ts" },
   external: ["obsidian", "react", "react-dom"], bundle: true, write: false, platform: "node",
 }).outputFiles[0].text;
 const mod = { exports: {} };
+const platform = { isMobile: false };
 vm.runInNewContext(js, {
-  module: mod, exports: mod.exports, require: name => name === "obsidian" ? { Modal, Platform: { isMobile: false } } : require(name),
+  module: mod, exports: mod.exports, require: name => name === "obsidian" ? { Modal, Platform: platform } : require(name),
 });
-const { TmdHostModal, modalKeyboardGeometry } = mod.exports;
+const { TmdHostModal, modalKeyboardGeometry, fitHostModalForKeyboard, DateInput } = mod.exports;
 
 test("the Obsidian shell holds the labeled React portal and focuses the title first", () => {
   const app = {};
@@ -96,4 +97,101 @@ test("in a short panned viewport a tall modal has a bounded scroll area above th
   assert.equal(room, 213);
   assert.equal(160 + shift, top);
   assert.equal(160 + room + shift, bottom);
+});
+
+function keyboardHarness() {
+  const viewport = Object.assign(new EventTarget(), { height: 844, offsetTop: 0, scale: 1 });
+  const pending = new Map(), css = new Map(), attrs = new Map();
+  let nextFrame = 0;
+  const win = Object.assign(new EventTarget(), {
+    visualViewport: viewport, innerHeight: 844,
+    requestAnimationFrame(fn) { pending.set(++nextFrame, fn); return nextFrame; },
+    cancelAnimationFrame(id) { pending.delete(id); },
+  });
+  const scroller = { getBoundingClientRect: () => ({ top: 100, bottom: 450 }), scrollTop: 0 };
+  const input = {
+    type: "text",
+    matches: selector => selector === "input",
+    closest: () => scroller,
+    getBoundingClientRect: () => ({ top: 490, bottom: 520 }),
+  };
+  const doc = { defaultView: win, activeElement: null };
+  const content = { contains: el => el === input };
+  const shell = Object.assign(new EventTarget(), {
+    ownerDocument: doc,
+    setAttribute: (name, value) => attrs.set(name, value),
+    removeAttribute: name => attrs.delete(name),
+    style: { setProperty: (name, value) => css.set(name, value), removeProperty: name => css.delete(name) },
+    getBoundingClientRect: () => ({
+      top: 200 + (parseInt(css.get("--tmd-modal-shift")) || 0),
+      height: Math.min(447, parseInt(css.get("--tmd-modal-room")) || 447),
+    }),
+  });
+  platform.isMobile = true;
+  let stop;
+  try { stop = fitHostModalForKeyboard(shell, content); }
+  finally { platform.isMobile = false; }
+  const flush = () => {
+    const queue = [...pending.values()];
+    pending.clear();
+    for (const fn of queue) fn();
+  };
+  const fire = (type, props = {}, target = win) => {
+    target.dispatchEvent(Object.assign(new Event(type), props));
+    flush();
+  };
+  flush();
+  return { win, viewport, attrs, css, doc, input, scroller, stop, fire };
+}
+
+test("Capacitor keyboard fits the modal even if iOS reports no viewport resize", () => {
+  const h = keyboardHarness();
+  h.fire("keyboardWillShow", { keyboardHeight: 315 });
+  assert.equal(h.attrs.size, 0, "ignore a keyboard from another form");
+  h.doc.activeElement = h.input;
+  h.fire("keyboardWillShow", { keyboardHeight: 315 });
+  assert.ok(h.attrs.has("data-tmd-keyboard-fit"));
+  assert.equal(h.css.get("--tmd-modal-room"), "465px");
+  assert.equal(h.css.get("--tmd-modal-shift"), "-130px");
+  assert.ok(h.scroller.scrollTop > 0);
+  h.fire("keyboardDidShow", { detail: { keyboardHeight: 355 } });
+  assert.equal(h.css.get("--tmd-modal-room"), "425px");
+  h.doc.activeElement = null;
+  h.fire("resize");
+  assert.ok(h.attrs.has("data-tmd-keyboard-fit"), "keep actions steady when text loses focus");
+  h.fire("keyboardWillHide");
+  assert.equal(h.attrs.size, 0);
+  assert.equal(h.css.size, 0);
+  h.stop();
+  h.doc.activeElement = h.input;
+  h.fire("keyboardDidShow", { keyboardHeight: 315 });
+  assert.equal(h.attrs.size, 0, "closing the modal removes keyboard listeners");
+});
+
+test("viewport fallback doesn't double subtract the keyboard or mistake zoom for typing", () => {
+  const h = keyboardHarness();
+  h.doc.activeElement = h.input;
+  h.viewport.height = 529;
+  h.viewport.scale = 1.6;
+  h.fire("resize", {}, h.viewport);
+  assert.equal(h.attrs.size, 0);
+  h.viewport.scale = 1;
+  h.fire("resize", {}, h.viewport);
+  assert.equal(h.css.get("--tmd-modal-room"), "465px", "visualViewport-only hosts still work");
+  h.fire("keyboardDidShow", { keyboardHeight: 315 });
+  assert.equal(h.css.get("--tmd-modal-room"), "465px", "both signals describe the same space");
+  h.stop();
+});
+
+test("mobile date renders a centered-format label while retaining a real date input", () => {
+  const { createElement } = require("react");
+  const { renderToStaticMarkup } = require("react-dom/server");
+  const markup = value => renderToStaticMarkup(createElement(DateInput, { id: "date", value, readOnly: true }));
+  assert.doesNotMatch(markup("2026-12-14"), /14\.12\.2026/);
+  platform.isMobile = true;
+  try {
+    assert.match(markup("2026-12-14"), /aria-hidden="true">14\.12\.2026/);
+    assert.match(markup("2026-12-14"), /<input[^>]*type="date"[^>]*value="2026-12-14"/);
+    assert.match(markup(""), /ДД\.ММ\.ГГГГ/);
+  } finally { platform.isMobile = false; }
 });
