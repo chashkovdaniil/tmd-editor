@@ -178,3 +178,12 @@
   border-color: var(--tmd-background);
   box-shadow: 0 0 0 2px var(--tmd-primary);
 }
+
+/* Hints sit outside the input so they cannot look like recorded values. */
+.tmd-shadcn .tmd-set-hint {
+  display: block;
+  margin: 3px 0 0 2px;
+  color: var(--text-accent, var(--tmd-muted-foreground));
+  font-size: 11px;
+  line-height: 1.3;
+}
