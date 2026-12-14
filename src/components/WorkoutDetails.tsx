@@ -45,12 +45,13 @@ function ExerciseTable({ exercise, sets, change, disabled, item, intensity, prev
   item?: Exercise; intensity: Intensity | ""; previous?: PreviousSets[number]; offset: number;
   exercise: ExerciseDraft; sets: SetDraft[]; change: (sets: SetDraft[]) => void; disabled?: boolean;
 }) {
+  const hintId = React.useId();
   const max = item?.oneRepMax;
   const model = max && max > 0 && intensity ? intensityHints(exercise.name, max, intensity, "") : undefined;
   if (!sets.length) return <DetailsEmpty>Пока нет подходов.</DetailsEmpty>;
 
   const hasHistory = !model && previous?.some(row => sets.some(set =>
-    row.position === offset + set.position && (!set.reps || (!set.weight && row.weightKg !== null))));
+    row.position === offset + set.position && row.reps > 0));
   return (
     <div style={tmdUi.tableWrap}>
       {(model || hasHistory) && <div className="tmd-mb-2 tmd-text-xs tmd-text-muted-foreground">
@@ -78,16 +79,25 @@ function ExerciseTable({ exercise, sets, change, disabled, item, intensity, prev
             return (
               <TableRow key={set.id} className="tmd-border-0 hover:tmd-bg-transparent" data-set-position={set.position}>
                 <th scope="row" style={{ ...workoutUi.setNumberCell, borderBottom }}>{set.position}</th>
-                {(["weight", "reps"] as const).map(field => (
-                  <TableCell key={field} style={cell}>
-                    <Input placeholder={hints[field]} title={hints.source} value={set[field]} inputMode={field === "weight" ? "decimal" : "numeric"}
-                      aria-label={`${field === "weight" ? "Вес" : "Повторы"}, подход ${set.position}`}
-                      disabled={disabled} onChange={event => replace({ [field]: event.currentTarget.value })}
-                      className="tmd-h-auto tmd-min-w-0" style={hints[field] ? {
-                        ...workoutUi.tableInput, paddingInline: 5, minWidth: `calc(${hints[field].length}ch + 14px)`,
-                      } : workoutUi.tableInput} />
-                  </TableCell>
-                ))}
+                {(["weight", "reps"] as const).map(field => {
+                  const value = set[field];
+                  const hint = model && value ? undefined : hints[field];
+                  const id = `${hintId}-${set.id}-${field}`;
+                  return (
+                    <TableCell key={field} style={{ ...cell, verticalAlign: "top" }}>
+                      <Input value={value} inputMode={field === "weight" ? "decimal" : "numeric"}
+                        aria-label={`${field === "weight" ? "Вес" : "Повторы"}, подход ${set.position}`}
+                        aria-describedby={hint ? id : undefined}
+                        disabled={disabled} onChange={event => replace({ [field]: event.currentTarget.value })}
+                        className="tmd-h-auto tmd-min-w-0" style={workoutUi.tableInput} />
+                      {hint && (
+                        <span id={id} title={hints.source} className="tmd-set-hint">
+                          {model ? (hint.startsWith("≈") ? hint : `≈ ${hint}`) : `Было: ${hint}`}
+                        </span>
+                      )}
+                    </TableCell>
+                  );
+                })}
                 <TableCell style={{ width: 1, padding: "6px 8px", borderBottom }}>
                   <div className="tmd-sqlite-set-actions">
                     <SetButton icon="copy" title="Скопировать предыдущую строку" disabled={disabled || i === 0}
