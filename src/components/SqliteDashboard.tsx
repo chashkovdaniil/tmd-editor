@@ -287,7 +287,7 @@ export function SqliteDashboard({ workoutFlush, path, version, objects, catalog,
                 setSelectedWorkout(null);
                 setDetails(undefined);
                 back("workouts");
-              }} loadPreviousSets={loadPreviousSets} catalog={catalog.exercises} groups={catalog.groups} workout={details ?? undefined} date={details?.date ?? selectedWorkout?.date}
+              }} loadPreviousSets={loadPreviousSets} loadHistory={loadHistory} archive={workouts ?? []} catalog={catalog.exercises} groups={catalog.groups} workout={details ?? undefined} date={details?.date ?? selectedWorkout?.date}
               title={details?.title || archiveRow?.title || selectedWorkout?.title || "Тренировка"}
               onBack={() => back("workouts")} loadCatalog={loadCatalog} onSaveSets={onSaveSets} onSaved={saved => {
                 setDetails(saved);

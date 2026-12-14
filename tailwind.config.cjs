@@ -10,6 +10,7 @@ module.exports = {
       "./src/components/ExerciseHistory.tsx",
       "./src/components/CatalogForm.tsx",
       "./src/components/WorkoutDetails.tsx",
+      "./src/components/WorkoutSummaryPreview.tsx",
       "./src/components/WorkoutMetadataDialog.tsx",
       "./src/components/WorkoutExerciseDialog.tsx",
       "./src/components/TrainingScheduleSettings.tsx",
