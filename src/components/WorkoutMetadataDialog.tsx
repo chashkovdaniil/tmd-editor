@@ -1,6 +1,7 @@
 import * as React from "react";
 import { ChevronDown } from "lucide-react";
 import { usesMobileToolbar } from "../mobileToolbar";
+import { fitDialogAroundKeyboard } from "../mobileKeyboard";
 import type { WorkoutListRow, Group } from "../sqliteCatalog";
 import { MUSCLES, parseWorkoutTitle, formatWorkoutTitle } from "../trainingSchedule";
 import { Button } from "./shadcn/button";
@@ -33,7 +34,11 @@ export function WorkoutMetadataDialog({ initial, groups, onApply, onClose }: {
     // The date input would otherwise receive the dialog's initial focus.
     heading.current?.setAttribute("autofocus", "");
     dialog?.showModal();
-    return () => { if (dialog?.open) dialog.close(); };
+    const stop = dialog && fitDialogAroundKeyboard(dialog);
+    return () => {
+      stop?.();
+      if (dialog?.open) dialog.close();
+    };
   }, []);
 
   return (
