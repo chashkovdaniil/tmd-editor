@@ -8,6 +8,7 @@ import { parseWorkoutTitle, type Intensity } from "../trainingSchedule";
 import { parseSetField, type ExerciseDraft, type WorkoutSetDraft } from "../workoutSetDraft";
 import type { Exercise, HistoryEntry, PreviousSets, WorkoutListRow } from "../sqliteCatalog";
 import { workoutTonnage } from "../workoutTonnage";
+import { usesMobileToolbar } from "../mobileToolbar";
 
 type Logged = { weightKg: number | null; reps: number };
 const format = (n: number) => n.toLocaleString("ru-RU");
@@ -127,7 +128,7 @@ export function WorkoutSummaryPreview({id,date,rows,exercises,catalog,previous,i
       <div>
         <Select value={active?.name} onValueChange={setSelection}>
           <SelectTrigger className="tmd-text-foreground" aria-label="Упражнение для графика"><SelectValue /></SelectTrigger>
-          <SelectContent portalContainer={surface.current}>{done.map(g=><SelectItem key={g.name} value={g.name}>{g.name}</SelectItem>)}</SelectContent>
+          <SelectContent portalContainer={surface.current} side={usesMobileToolbar() ? "top" : "bottom"} sideOffset={4} collisionPadding={8}>{done.map(g=><SelectItem key={g.name} value={g.name}>{g.name}</SelectItem>)}</SelectContent>
         </Select>
         <div className="tmd-mt-3 tmd-rounded-lg tmd-bg-secondary tmd-p-2">
           <div className="tmd-px-1 tmd-text-sm tmd-font-semibold">Повторы {load===null||load===undefined?"":`с ${format(load)} кг`}</div>

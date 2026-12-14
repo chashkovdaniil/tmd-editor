@@ -4,6 +4,7 @@ import * as SelectPrimitive from "@radix-ui/react-select"
 import { Check, ChevronDown, ChevronUp } from "lucide-react"
 
 import { cn } from "./utils"
+import { MOBILE_TOOLBAR_INSET, usesMobileToolbar } from "../../mobileToolbar"
 
 const Select = SelectPrimitive.Root
 
@@ -70,32 +71,41 @@ SelectScrollDownButton.displayName =
 const SelectContent = React.forwardRef<
   React.ElementRef<typeof SelectPrimitive.Content>,
   React.ComponentPropsWithoutRef<typeof SelectPrimitive.Content> & { portalContainer: HTMLElement | null }
->(({ className, children, position = "popper", portalContainer, ...props }, ref) => portalContainer ? (
-  <SelectPrimitive.Portal container={portalContainer}>
-    <SelectPrimitive.Content
-      ref={ref}
-      data-slot="select-content"
-      className={cn(
-        "tmd-relative tmd-z-[1000] tmd-max-h-[var(--radix-select-content-available-height)] tmd-min-w-[8rem] tmd-overflow-y-auto tmd-overflow-x-hidden tmd-rounded-md tmd-border tmd-bg-popover tmd-text-popover-foreground tmd-shadow-md tmd-origin-[--radix-select-content-transform-origin]",
-        className
-      )}
-      position={position}
-      {...props}
-    >
-      <SelectScrollUpButton />
-      <SelectPrimitive.Viewport
+>(({ className, children, position = "popper", portalContainer, collisionPadding = 8, ...props }, ref) => {
+  const edges = typeof collisionPadding === "number"
+    ? { top: collisionPadding, right: collisionPadding, bottom: collisionPadding, left: collisionPadding }
+    : collisionPadding
+  const padding = usesMobileToolbar()
+    ? { ...edges, bottom: Math.max(edges.bottom ?? 0, MOBILE_TOOLBAR_INSET) }
+    : collisionPadding
+  return portalContainer ? (
+    <SelectPrimitive.Portal container={portalContainer}>
+      <SelectPrimitive.Content
+        ref={ref}
+        data-slot="select-content"
         className={cn(
-          "tmd-p-1",
-          position === "popper" &&
-            "tmd-w-full tmd-min-w-[var(--radix-select-trigger-width)]"
+          "tmd-relative tmd-z-[1000] tmd-max-h-[var(--radix-select-content-available-height)] tmd-min-w-[8rem] tmd-overflow-y-auto tmd-overflow-x-hidden tmd-rounded-md tmd-border tmd-bg-popover tmd-text-popover-foreground tmd-shadow-md tmd-origin-[--radix-select-content-transform-origin]",
+          className
         )}
+        position={position}
+        collisionPadding={padding}
+        {...props}
       >
-        {children}
-      </SelectPrimitive.Viewport>
-      <SelectScrollDownButton />
-    </SelectPrimitive.Content>
-  </SelectPrimitive.Portal>
-) : null)
+        <SelectScrollUpButton />
+        <SelectPrimitive.Viewport
+          className={cn(
+            "tmd-p-1",
+            position === "popper" &&
+              "tmd-w-full tmd-min-w-[var(--radix-select-trigger-width)]"
+          )}
+        >
+          {children}
+        </SelectPrimitive.Viewport>
+        <SelectScrollDownButton />
+      </SelectPrimitive.Content>
+    </SelectPrimitive.Portal>
+  ) : null
+})
 SelectContent.displayName = SelectPrimitive.Content.displayName
 
 const SelectLabel = React.forwardRef<

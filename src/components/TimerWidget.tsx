@@ -1,5 +1,6 @@
 import * as React from "react";
 import { IconName, setIcon } from "obsidian";
+import { MOBILE_TOOLBAR_SPACE, usesMobileToolbar } from "../mobileToolbar";
 
 const TIMER_DURATION = 3 * 60; // 180 seconds
 
@@ -125,7 +126,7 @@ export const TimerWidget: React.FC = () => {
 
   const wrapperStyle: React.CSSProperties = {
     position: "fixed",
-    bottom: 80,
+    bottom: usesMobileToolbar() ? MOBILE_TOOLBAR_SPACE : 80,
     right: 24,
     zIndex: 200,
   };

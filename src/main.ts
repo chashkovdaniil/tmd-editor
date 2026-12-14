@@ -3,6 +3,7 @@ import { prepareSqliteCatalog } from "./sqliteCatalog";
 import { validTrainingSchedule, type TrainingSchedule } from "./trainingSchedule";
 import { WorkoutStore } from "./workoutStore";
 import { TmdView, TMD_VIEW_TYPE } from "./TmdView";
+import { MOBILE_TOOLBAR_SPACE, usesMobileToolbar } from "./mobileToolbar";
 
 interface TmdSettings {
   showAutoSaveNotification: boolean;
@@ -153,5 +154,10 @@ class TmdSettingTab extends PluginSettingTab {
           this.plugin.settings.showGreeting = value;
           await this.plugin.saveSettings();
         }));
+    if (usesMobileToolbar()) {
+      const spacer = containerEl.createDiv({ attr: { "aria-hidden": "true", "data-tmd-mobile-toolbar-space": "" } });
+      spacer.style.height = MOBILE_TOOLBAR_SPACE;
+      spacer.style.flexShrink = "0";
+    }
   }
 }

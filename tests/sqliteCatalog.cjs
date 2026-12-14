@@ -7,7 +7,7 @@ const { build } = require("esbuild");
 const initSqlJs = require("sql.js");
 const { renderToStaticMarkup } = require("react-dom/server");
 
-function loadPlugin(files = new Map(), folderPaths = [], viewBundle) {
+function loadPlugin(files = new Map(), folderPaths = [], viewBundle, isMobile = false) {
   const bundle = viewBundle ?? fs.readFileSync(path.join(__dirname, "../dist/main.js"), "utf8");
   class TFolder {
     constructor(path) {
@@ -90,7 +90,7 @@ function loadPlugin(files = new Map(), folderPaths = [], viewBundle) {
     require: name => {
       if (viewBundle && (name === "react" || name === "react/jsx-runtime")) return require(name);
       assert.equal(name, "obsidian", "no external runtime modules except Obsidian");
-      return { Plugin, Notice, TFile, TFolder, PluginSettingTab: class {}, FileView };
+      return { Plugin, Notice, TFile, TFolder, PluginSettingTab: class {}, FileView, Platform: { isMobile } };
     },
     atob,
     TextDecoder,
@@ -335,6 +335,31 @@ test("marked main.tmd reports a missing database, while an unmarked main.tmd ope
   files.set("Тренировки/main.json", "[]");
   await view.onLoadFile(file);
   assert.equal(viewState(view).props.tmd.title, "Обычная тренировка");
+});
+
+test("mobile bottom clearance is shared by loading, catalog, and legacy workout screens", async () => {
+  const files = new Map();
+  const { plugin, folders, createView, fireReady } = loadPlugin(files, ["Тренировки"], await bundleForViews(), true);
+  await plugin.onload();
+  const view = createView();
+  await view.onOpen();
+
+  const mobileContent = () => {
+    const [screen, space] = viewState(view).props.children;
+    assert.match(renderToStaticMarkup(space), /data-tmd-mobile-toolbar-space="true"/);
+    return screen;
+  };
+
+  assert.match(renderToStaticMarkup(mobileContent()), /Загрузка/);
+  const file = { path: mainPath, name: "main.tmd", extension: "tmd", parent: folders[0] };
+  await fireReady();
+  await view.onLoadFile(file);
+  assert.equal(mobileContent().props.version, 2);
+
+  files.set(mainPath, "[[Обычная тренировка]]");
+  files.set("Тренировки/main.json", "[]");
+  await view.onLoadFile(file);
+  assert.equal(mobileContent().props.tmd.title, "Обычная тренировка");
 });
 
 const sqlFile = file => fs.readFileSync(path.join(__dirname, "../src/sql", file), "utf8");
