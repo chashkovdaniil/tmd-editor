@@ -28,14 +28,14 @@ class Modal {
 }
 
 const js = buildSync({
-  absWorkingDir: path.join(__dirname, ".."), entryPoints: ["src/components/TmdModal.tsx"],
+  absWorkingDir: path.join(__dirname, ".."), stdin: { contents: "export * from \"./src/components/TmdModal\"; export * from \"./src/modalKeyboardFit\";", resolveDir: path.join(__dirname, ".."), loader: "ts" },
   external: ["obsidian", "react", "react-dom"], bundle: true, write: false, platform: "node",
 }).outputFiles[0].text;
 const mod = { exports: {} };
 vm.runInNewContext(js, {
-  module: mod, exports: mod.exports, require: name => name === "obsidian" ? { Modal } : require(name),
+  module: mod, exports: mod.exports, require: name => name === "obsidian" ? { Modal, Platform: { isMobile: false } } : require(name),
 });
-const { TmdHostModal } = mod.exports;
+const { TmdHostModal, modalKeyboardGeometry } = mod.exports;
 
 test("the Obsidian shell holds the labeled React portal and focuses the title first", () => {
   const app = {};
@@ -77,4 +77,23 @@ test("a late mobile onOpen after view teardown never mounts the form", () => {
   modal.onOpen(); // animation finished after the React view was removed
   assert.equal(mounted, false);
   assert.equal(modal.closes, 1);
+});
+
+test("keyboard fit leaves an already visible window alone and shifts an overlapping one only as far as needed", () => {
+  const within = modalKeyboardGeometry(0, 529, 84, 400);
+  assert.equal(within.shift, 0);
+  const partlyCovered = modalKeyboardGeometry(0, 529, 200, 447);
+  assert.equal(partlyCovered.room, 465);
+  assert.equal(partlyCovered.shift, -130);
+  assert.equal(200 + 447 + partlyCovered.shift, partlyCovered.bottom);
+  assert.ok(200 + partlyCovered.shift >= partlyCovered.top);
+});
+
+test("in a short panned viewport a tall modal has a bounded scroll area above the keyboard", () => {
+  const { top, bottom, room, shift } = modalKeyboardGeometry(22, 255, 160, 213);
+  assert.equal(top, 52);
+  assert.equal(bottom, 265);
+  assert.equal(room, 213);
+  assert.equal(160 + shift, top);
+  assert.equal(160 + room + shift, bottom);
 });

@@ -150,10 +150,26 @@
   min-height: 0;
   overscroll-behavior-y: contain;
 }
+.tmd-shadcn.tmd-native-modal[data-tmd-keyboard-fit] {
+  box-sizing: border-box;
+  display: flex;
+  flex-direction: column;
+  max-height: min(100%, var(--tmd-modal-room));
+  translate: 0 var(--tmd-modal-shift, 0px);
+}
+.tmd-shadcn[data-tmd-keyboard-fit] .tmd-shadcn.modal-content,
+.tmd-shadcn[data-tmd-keyboard-fit] .tmd-modal-form {
+  display: flex;
+  flex-direction: column;
+  min-height: 0;
+}
+.tmd-shadcn[data-tmd-keyboard-fit] .tmd-modal-fields {
+  min-height: 0;
+  overflow-y: auto;
+  overscroll-behavior-y: contain;
+}
 .tmd-shadcn .tmd-native-modal-actions {
-  position: sticky;
-  bottom: 0;
-  background: var(--tmd-background);
+  flex: none;
   padding-block: 8px 2px;
 }
 .tmd-shadcn input[type="date"],

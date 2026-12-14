@@ -150,8 +150,10 @@ interface EditorModalProps {
 
 const EditorModal: React.FC<EditorModalProps> = ({ actions, children, title, onDismiss, busy }) => (
   <TmdModal title={title} onDismiss={onDismiss} busy={busy}>
-    {children}
-    <div style={editorStyles.modalActions}>{actions}</div>
+    <div className="tmd-modal-form">
+      <div className="tmd-modal-fields">{children}</div>
+      <div className="tmd-native-modal-actions" style={editorStyles.modalActions}>{actions}</div>
+    </div>
   </TmdModal>
 );
 
