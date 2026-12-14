@@ -193,26 +193,30 @@
 .tmd-shadcn .tmd-date-frame:focus-within {
   outline: 1px solid var(--tmd-primary);
 }
+.tmd-shadcn .tmd-date-value {
+  display: flex;
+  align-items: center;
+  height: 100%;
+  padding-inline: 12px;
+  pointer-events: none;
+  font-size: 16px;
+  line-height: 1;
+  white-space: nowrap;
+  font-variant-numeric: tabular-nums;
+}
+.tmd-shadcn .tmd-date-value[data-empty] {
+  color: var(--tmd-muted-foreground);
+}
 .tmd-shadcn .tmd-date-frame > input[type="date"] {
   position: absolute;
   inset: 0;
-  -webkit-appearance: none;
-  appearance: none;
   margin: 0;
   height: 100%;
-  padding: 0 12px;
-  border: 0;
-  border-radius: 0;
-  outline: 0;
-  background: transparent;
-  box-shadow: none;
+  opacity: 0;
   font-size: 16px;
-  text-align: start;
 }
-.tmd-shadcn .tmd-date-frame > input::-webkit-date-and-time-value {
-  margin: 0;
-  min-width: 0;
-  text-align: start;
+.tmd-shadcn .tmd-date-frame:has(input:disabled) {
+  opacity: .5;
 }
 
 .tmd-shadcn button.tmd-metric {
