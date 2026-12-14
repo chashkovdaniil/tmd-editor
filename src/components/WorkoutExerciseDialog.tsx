@@ -37,19 +37,21 @@ export function WorkoutExerciseDialog({ action, loadCatalog, onClose, onConfirm 
 
   return (
     <TmdModal title={title} onDismiss={onClose}>
-      <form onSubmit={event => { event.preventDefault(); confirm(); }}>
-        {editingName && (
-          <ExerciseNameField value={value} onChange={setValue} items={items} failed={failed}
-            onCancel={onClose} onConfirm={confirm} />
-        )}
-        {action.kind === "note" && (
-          <textarea aria-label="Примечание к упражнению" autoFocus={!usesMobileToolbar()} rows={3}
-            className="tmd-mb-4 tmd-w-full tmd-resize-y tmd-rounded-md tmd-bg-background tmd-p-2 tmd-text-base tmd-text-foreground"
-            value={value} onChange={event => setValue(event.target.value)} />
-        )}
-        {action.kind === "remove" && (
-          <p className="tmd-mb-4 tmd-text-sm">«{action.exercise.name}» и его подходы будут удалены из этой тренировки.</p>
-        )}
+      <form className="tmd-modal-form" onSubmit={event => { event.preventDefault(); confirm(); }}>
+        <div className="tmd-modal-fields">
+          {editingName && (
+            <ExerciseNameField value={value} onChange={setValue} items={items} failed={failed}
+              onCancel={onClose} onConfirm={confirm} />
+          )}
+          {action.kind === "note" && (
+            <textarea aria-label="Примечание к упражнению" autoFocus={!usesMobileToolbar()} rows={3}
+              className="tmd-mb-4 tmd-w-full tmd-resize-y tmd-rounded-md tmd-bg-background tmd-p-2 tmd-text-base tmd-text-foreground"
+              value={value} onChange={event => setValue(event.target.value)} />
+          )}
+          {action.kind === "remove" && (
+            <p className="tmd-mb-4 tmd-text-sm">«{action.exercise.name}» и его подходы будут удалены из этой тренировки.</p>
+          )}
+        </div>
         <div className="tmd-native-modal-actions tmd-flex tmd-justify-end tmd-gap-2">
           <Button type="button" variant="outline" onClick={onClose}>Отмена</Button>
           <Button type="submit" variant={action.kind === "remove" ? "destructive" : "default"} disabled={!valid}>

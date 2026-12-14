@@ -1,6 +1,7 @@
 import * as React from "react";
 import { createPortal } from "react-dom";
 import { Modal, type App } from "obsidian";
+import { fitHostModalForKeyboard } from "../modalKeyboardFit";
 
 export const TmdModalApp = React.createContext<App | null>(null);
 
@@ -10,11 +11,12 @@ export class TmdHostModal extends Modal {
   private opened = false;
   private disposing = false;
   private dismissed = false;
+  private stopKeyboardFit?: () => void;
 
   constructor(app: App, title: string, titleId: string, private mount: (el: HTMLElement) => void,
     private dismiss: () => void, private canDismiss: () => boolean) {
     super(app);
-    this.modalEl.classList.add("tmd-native-modal");
+    this.modalEl.classList.add("tmd-native-modal", "tmd-shadcn");
     this.modalEl.setAttribute("role", "dialog");
     this.modalEl.setAttribute("aria-modal", "true");
     this.modalEl.setAttribute("aria-labelledby", titleId);
@@ -33,6 +35,7 @@ export class TmdHostModal extends Modal {
     // Focus the title before mounting the form so its first control (possibly
     // a system date picker) does not take initial focus.
     this.titleEl.focus({ preventScroll: true });
+    this.stopKeyboardFit = fitHostModalForKeyboard(this.modalEl, this.contentEl);
     this.mount(this.contentEl);
   }
 
@@ -42,6 +45,8 @@ export class TmdHostModal extends Modal {
 
   onClose() {
     this.opened = false;
+    this.stopKeyboardFit?.();
+    this.stopKeyboardFit = undefined;
     if (!this.disposing && !this.dismissed) {
       this.dismissed = true;
       this.dismiss();
