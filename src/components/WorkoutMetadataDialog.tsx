@@ -1,7 +1,8 @@
 import * as React from "react";
 import { ChevronDown } from "lucide-react";
 import { usesMobileToolbar } from "../mobileToolbar";
-import { fitDialogAroundKeyboard } from "../mobileKeyboard";
+import { TmdModal } from "./TmdModal";
+import { DateInput } from "./DateInput";
 import type { WorkoutListRow, Group } from "../sqliteCatalog";
 import { MUSCLES, parseWorkoutTitle, formatWorkoutTitle } from "../trainingSchedule";
 import { Button } from "./shadcn/button";
@@ -18,8 +19,6 @@ export function WorkoutMetadataDialog({ initial, groups, onApply, onClose }: {
   onApply: (value: WorkoutMetadata) => void;
   onClose: () => void;
 }) {
-  const ref = React.useRef<HTMLDialogElement>(null);
-  const heading = React.useRef<HTMLHeadingElement>(null);
   const [portal, setPortal] = React.useState<HTMLDivElement | null>(null);
   const id = React.useId();
   const names = [...new Set([...groups.map(group => group.name), ...MUSCLES.map(([, name]) => name)])];
@@ -29,30 +28,15 @@ export function WorkoutMetadataDialog({ initial, groups, onApply, onClose }: {
   const groupValue = fields.group ? "+" + fields.group : "-";
   const setGroup = (value: string) => setFields(current => ({ ...current, group: value.slice(1) }));
   const valid = /^\d{4}-\d{2}-\d{2}$/.test(date);
-  React.useEffect(() => {
-    const dialog = ref.current;
-    // The date input would otherwise receive the dialog's initial focus.
-    heading.current?.setAttribute("autofocus", "");
-    dialog?.showModal();
-    const stop = dialog && fitDialogAroundKeyboard(dialog);
-    return () => {
-      stop?.();
-      if (dialog?.open) dialog.close();
-    };
-  }, []);
-
   return (
-    <dialog ref={ref} aria-labelledby={id}
-      className="tmd-exercise-dialog tmd-w-[calc(100%-24px)] tmd-max-w-[420px] tmd-rounded-xl tmd-bg-background tmd-p-5 tmd-text-foreground"
-      onCancel={event => { event.preventDefault(); onClose(); }}>
+    <TmdModal title="Изменить тренировку" onDismiss={onClose}>
       <form className="tmd-grid tmd-gap-4" onSubmit={event => {
         event.preventDefault();
         if (valid) onApply({ date, title });
       }}>
-        <h3 id={id} ref={heading} tabIndex={-1} className="tmd-m-0 tmd-text-lg tmd-font-semibold focus:tmd-outline-none">Изменить тренировку</h3>
         <div className="tmd-grid tmd-gap-2 tmd-min-w-0">
           <Label htmlFor={id + "-date"}>Дата</Label>
-          <Input type="date" id={id + "-date"} required min="0001-01-01" max="9999-12-31"
+          <DateInput id={id + "-date"} required min="0001-01-01" max="9999-12-31"
             value={date} onChange={event => setDate(event.currentTarget.value)} />
         </div>
         <div className="tmd-grid tmd-gap-2 tmd-min-w-0">
@@ -92,12 +76,12 @@ export function WorkoutMetadataDialog({ initial, groups, onApply, onClose }: {
             onChange={event => setFields({ ...fields, name: event.currentTarget.value })} />
           <span className="tmd-text-sm tmd-text-muted-foreground" aria-live="polite">{title || "Тренировка"}</span>
         </div>
-        <div className="tmd-flex tmd-justify-end tmd-gap-2">
+        <div className="tmd-native-modal-actions tmd-flex tmd-justify-end tmd-gap-2">
           <Button type="button" variant="outline" onClick={onClose}>Отмена</Button>
           <Button type="submit" disabled={!valid}>Готово</Button>
         </div>
       </form>
       <div ref={setPortal} />
-    </dialog>
+    </TmdModal>
   );
 }

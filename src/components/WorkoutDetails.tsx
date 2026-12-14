@@ -3,6 +3,7 @@ import { Notice, setIcon, type IconName } from "obsidian";
 import { WorkoutAutosave, type WorkoutDraft, type SaveWorkout } from "../workoutAutosave";
 import { WorkoutSummaryPreview } from "./WorkoutSummaryPreview";
 import { MOBILE_TOOLBAR_SPACE, usesMobileToolbar } from "../mobileToolbar";
+import { TmdModal } from "./TmdModal";
 import { WorkoutMetadataDialog } from "./WorkoutMetadataDialog";
 import { previousSetHint, intensityHints } from "../weightHints";
 import { parseWorkoutTitle, type Intensity } from "../trainingSchedule";
@@ -131,25 +132,15 @@ function ExerciseTable({ exercise, sets, change, disabled, item, intensity, prev
 function DeleteWorkoutDialog({ workout, busy, onCancel, onConfirm }: {
   workout: WorkoutDetails; busy: boolean; onCancel: () => void; onConfirm: () => void;
 }) {
-  const ref = React.useRef<HTMLDialogElement>(null);
-  const titleId = React.useId();
-  React.useEffect(() => {
-    const dialog = ref.current;
-    dialog?.showModal();
-    return () => { if (dialog?.open) dialog.close(); };
-  }, []);
   return (
-    <dialog ref={ref} aria-labelledby={titleId}
-      className="tmd-exercise-dialog tmd-w-[calc(100%-24px)] tmd-max-w-[420px] tmd-rounded-xl tmd-bg-background tmd-p-5 tmd-text-foreground"
-      onCancel={event => { event.preventDefault(); if (!busy) onCancel(); }}>
-      <h3 id={titleId} className="tmd-m-0 tmd-text-lg tmd-font-semibold">Удалить тренировку?</h3>
+    <TmdModal title="Удалить тренировку?" onDismiss={onCancel} busy={busy}>
       <p className="tmd-my-3 tmd-text-sm">{workout.date.split("-").reverse().join(".")} · {workout.title || "Тренировка"}</p>
       <p className="tmd-mb-5 tmd-text-sm tmd-text-muted-foreground">Все подходы этой тренировки будут удалены без возможности восстановления.</p>
       <div className="tmd-flex tmd-justify-end tmd-gap-2">
         <Button type="button" variant="outline" autoFocus disabled={busy} onClick={onCancel}>Отмена</Button>
         <Button type="button" variant="destructive" disabled={busy} onClick={onConfirm}>{busy ? "Удаляю…" : "Удалить"}</Button>
       </div>
-    </dialog>
+    </TmdModal>
   );
 }
 

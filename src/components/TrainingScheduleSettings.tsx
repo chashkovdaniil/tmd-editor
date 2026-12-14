@@ -6,6 +6,7 @@ import {
 } from "../trainingSchedule";
 import { Button } from "./shadcn/button";
 import { Input } from "./shadcn/input";
+import { DateInput } from "./DateInput";
 import { Label } from "./shadcn/label";
 import { ToggleGroup, ToggleGroupItem } from "./shadcn/toggle-group";
 import { Item, ItemContent, ItemGroup, ItemMedia, ItemTitle } from "./shadcn/item";
@@ -133,7 +134,7 @@ export function TrainingScheduleSettings({ schedule, onSave, onBack, onCancel }:
           )}
 
           <Label className="tmd-mt-3 tmd-block tmd-text-sm tmd-font-medium" htmlFor={id + "-start"}>Дата начала цикла</Label>
-          <Input id={id + "-start"} className={field + " tmd-mt-1 tmd-schedule-date"} type="date" value={draft.startDate}
+          <DateInput id={id + "-start"} compact className={field} value={draft.startDate}
             onChange={event => setDraft(old => ({ ...old, startDate: event.target.value }))} />
 
           <div className="tmd-mb-2 tmd-mt-4 tmd-flex tmd-flex-wrap tmd-items-center tmd-justify-between tmd-gap-2">
