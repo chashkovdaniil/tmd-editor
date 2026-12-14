@@ -57,13 +57,19 @@ function ExerciseTable({ exercise, sets, change, disabled, item, intensity, prev
       {(model || hasHistory) && <div className="tmd-mb-2 tmd-text-xs tmd-text-muted-foreground">
         {model ? model.source : intensity === "light" ? "Из прошлой лёгкой тренировки" : "Из прошлой тяжёлой тренировки"}
       </div>}
-      <Table aria-label={`Подходы: ${exercise.name}`} className="tmd-tabular-nums" style={tmdUi.table}>
+      <Table aria-label={`Подходы: ${exercise.name}`} className="tmd-tabular-nums" style={{ ...tmdUi.table, tableLayout: "fixed" }}>
+        <colgroup>
+          <col style={{ width: 26 }} />
+          <col />
+          <col />
+          <col className="tmd-sqlite-set-actions-column" />
+        </colgroup>
         <TableHeader>
           <TableRow className="tmd-border-0 hover:tmd-bg-transparent">
-            <TableHead scope="col" style={{ ...tmdUi.tableHeaderCell, ...workoutUi.setNumberCell }}>#</TableHead>
-            <TableHead scope="col" aria-label="Вес, кг" style={tmdUi.tableHeaderCell}>Вес</TableHead>
-            <TableHead scope="col" aria-label="Повторы" style={{ ...tmdUi.tableHeaderCell, width: 70 }}>Пов.</TableHead>
-            <TableHead scope="col" className="tmd-w-px"><span className="tmd-sr-only">Действия</span></TableHead>
+            <TableHead scope="col" style={{ ...tmdUi.tableHeaderCell, ...workoutUi.setNumberCell, paddingInline: 2 }}>#</TableHead>
+            <TableHead scope="col" aria-label="Вес, кг" style={{ ...tmdUi.tableHeaderCell, paddingInline: 5 }}>Вес</TableHead>
+            <TableHead scope="col" aria-label="Повторы" style={{ ...tmdUi.tableHeaderCell, paddingInline: 5 }}>Пов.</TableHead>
+            <TableHead scope="col" style={tmdUi.tableHeaderCell}><span className="tmd-sr-only">Действия</span></TableHead>
           </TableRow>
         </TableHeader>
         <TableBody>
@@ -78,18 +84,18 @@ function ExerciseTable({ exercise, sets, change, disabled, item, intensity, prev
               change(sets.map(row => row.id === set.id ? { ...row, ...fields } : row));
             return (
               <TableRow key={set.id} className="tmd-border-0 hover:tmd-bg-transparent" data-set-position={set.position}>
-                <th scope="row" style={{ ...workoutUi.setNumberCell, borderBottom }}>{set.position}</th>
+                <th scope="row" style={{ ...workoutUi.setNumberCell, paddingInline: 2, borderBottom }}>{set.position}</th>
                 {(["weight", "reps"] as const).map(field => {
                   const value = set[field];
                   const hint = model && value ? undefined : hints[field];
                   const id = `${hintId}-${set.id}-${field}`;
                   return (
-                    <TableCell key={field} style={{ ...cell, verticalAlign: "top" }}>
+                    <TableCell key={field} style={{ ...cell, paddingInline: 5, verticalAlign: "top" }}>
                       <Input value={value} inputMode={field === "weight" ? "decimal" : "numeric"}
                         aria-label={`${field === "weight" ? "Вес" : "Повторы"}, подход ${set.position}`}
                         aria-describedby={hint ? id : undefined}
                         disabled={disabled} onChange={event => replace({ [field]: event.currentTarget.value })}
-                        className="tmd-h-auto tmd-min-w-0" style={workoutUi.tableInput} />
+                        className="tmd-h-auto tmd-min-w-0" style={{ ...workoutUi.tableInput, paddingInline: 6 }} />
                       {hint && (
                         <span id={id} title={hints.source} className="tmd-set-hint">
                           {model ? (hint.startsWith("≈") ? hint : `≈ ${hint}`) : `Было: ${hint}`}
@@ -98,7 +104,7 @@ function ExerciseTable({ exercise, sets, change, disabled, item, intensity, prev
                     </TableCell>
                   );
                 })}
-                <TableCell style={{ width: 1, padding: "6px 8px", borderBottom }}>
+                <TableCell style={{ padding: "8px 4px", verticalAlign: "top", borderBottom }}>
                   <div className="tmd-sqlite-set-actions">
                     <SetButton icon="copy" title="Скопировать предыдущую строку" disabled={disabled || i === 0}
                       action={() => { const previous = sets[i - 1]; if (previous) replace({ weight: previous.weight, reps: previous.reps }); }} />

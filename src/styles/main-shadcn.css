@@ -128,14 +128,22 @@
   .tmd-shadcn :is(.tmd-accordion-motion, .tmd-collapsible-motion)[data-state] { animation: none; }
 }
 
+.tmd-shadcn .tmd-sqlite-set-actions-column { width: 148px; }
 .tmd-shadcn .tmd-sqlite-set-actions {
   display: flex;
-  flex-wrap: wrap;
-  gap: 6px;
-  width: 146px;
+  flex-wrap: nowrap;
+  align-items: center;
+  justify-content: flex-end;
+  gap: 4px;
+  min-height: 42px;
+}
+.tmd-shadcn .tmd-sqlite-set-actions > button {
+  flex: 0 1 32px;
+  min-width: 24px;
 }
 @container (max-width: 360px) {
-  .tmd-shadcn .tmd-sqlite-set-actions { width: 70px; }
+  .tmd-shadcn .tmd-sqlite-set-actions-column { width: 124px; }
+  .tmd-shadcn .tmd-sqlite-set-actions { gap: 3px; }
 }
 
 .tmd-shadcn .tmd-exercise-dialog {
