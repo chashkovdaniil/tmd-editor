@@ -146,34 +146,57 @@
   .tmd-shadcn .tmd-sqlite-set-actions { gap: 3px; }
 }
 
-.tmd-shadcn .tmd-exercise-dialog {
-  box-sizing: border-box;
-  border: 1px solid var(--tmd-border);
-  overflow-wrap: anywhere;
-}
-.tmd-shadcn .tmd-exercise-dialog[data-tmd-keyboard] {
-  position: fixed;
-  inset: var(--tmd-keyboard-top) 0 auto;
-  margin: 0 auto;
-  max-height: var(--tmd-keyboard-height);
-  overflow-y: auto;
+.tmd-shadcn.modal-content {
+  min-height: 0;
   overscroll-behavior-y: contain;
 }
-.tmd-shadcn input[type="date"] {
+.tmd-shadcn .tmd-native-modal-actions {
+  position: sticky;
+  bottom: 0;
+  background: var(--tmd-background);
+  padding-block: 8px 2px;
+}
+.tmd-shadcn input[type="date"],
+.tmd-shadcn .tmd-date-frame {
   display: block;
   box-sizing: border-box;
-  min-inline-size: 0;
-  inline-size: 100%;
-  max-inline-size: min(100%, var(--tmd-date-max, 100%));
+  min-width: 0;
+  width: 100%;
+  max-width: min(100%, var(--tmd-date-max, 100%));
 }
 .tmd-shadcn .tmd-schedule-date {
   --tmd-date-max: 12rem;
 }
-.tmd-shadcn input[type="date"]::-webkit-date-and-time-value {
-  min-inline-size: 0;
+.tmd-shadcn .tmd-date-frame {
+  position: relative;
+  height: 36px;
+  overflow: hidden;
+  border: 1px solid var(--tmd-border);
+  border-radius: 6px;
 }
-.tmd-shadcn .tmd-exercise-dialog::backdrop {
-  background: rgba(0, 0, 0, .45);
+.tmd-shadcn .tmd-date-frame:focus-within {
+  outline: 1px solid var(--tmd-primary);
+}
+.tmd-shadcn .tmd-date-frame > input[type="date"] {
+  position: absolute;
+  inset: 0;
+  -webkit-appearance: none;
+  appearance: none;
+  margin: 0;
+  height: 100%;
+  padding: 0 12px;
+  border: 0;
+  border-radius: 0;
+  outline: 0;
+  background: transparent;
+  box-shadow: none;
+  font-size: 16px;
+  text-align: start;
+}
+.tmd-shadcn .tmd-date-frame > input::-webkit-date-and-time-value {
+  margin: 0;
+  min-width: 0;
+  text-align: start;
 }
 
 .tmd-shadcn button.tmd-metric {

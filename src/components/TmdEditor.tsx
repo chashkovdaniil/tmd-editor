@@ -1,5 +1,5 @@
 import * as React from "react";
-import { fitDialogAroundKeyboard } from "../mobileKeyboard";
+import { TmdModal } from "./TmdModal";
 import { usesMobileToolbar } from "../mobileToolbar";
 import { EditorButton, tmdUi } from "./tmdUi";
 import { AddSetButton, WorkoutExerciseCard, WorkoutTitleCard, workoutUi } from "./WorkoutLayout";
@@ -50,39 +50,6 @@ const editorStyles: Record<string, React.CSSProperties> = {
   addExerciseBetween: {
     display: "flex",
     margin: "-2px 0 12px",
-  },
-  modalOverlay: {
-    position: "fixed",
-    top: 0,
-    left: 0,
-    width: "100vw",
-    height: "100vh",
-    display: "flex",
-    alignItems: "center",
-    justifyContent: "center",
-    padding: 20,
-    paddingTop: "calc(20px + var(--tmd-keyboard-top, 0px))",
-    paddingBottom: "max(20px, calc(20px + 100vh - var(--tmd-keyboard-top, 0px) - var(--tmd-keyboard-height, 100vh)))",
-    boxSizing: "border-box",
-    background: "rgba(0, 0, 0, 0.45)",
-    zIndex: 1000,
-  },
-  modal: {
-    width: "100%",
-    maxWidth: 420,
-    maxHeight: "100%",
-    overflowY: "auto",
-    boxSizing: "border-box",
-    padding: 22,
-    border: "1px solid var(--background-modifier-border)",
-    borderRadius: 16,
-    background: "var(--background-primary)",
-    boxShadow: "0 20px 60px rgba(0, 0, 0, 0.28)",
-  },
-  modalTitle: {
-    marginBottom: 14,
-    fontSize: 18,
-    fontWeight: 700,
   },
   modalInput: {
     width: "100%",
@@ -177,24 +144,16 @@ interface EditorModalProps {
   actions: React.ReactNode;
   children?: React.ReactNode;
   title: string;
+  onDismiss: () => void;
+  busy?: boolean;
 }
 
-const EditorModal: React.FC<EditorModalProps> = ({ actions, children, title }) => {
-  const overlay = React.useRef<HTMLDivElement>(null);
-  const panel = React.useRef<HTMLDivElement>(null);
-  React.useEffect(() => {
-    if (overlay.current && panel.current) return fitDialogAroundKeyboard(overlay.current, panel.current);
-  }, []);
-  return (
-    <div ref={overlay} style={editorStyles.modalOverlay}>
-      <div ref={panel} style={editorStyles.modal}>
-        <div style={editorStyles.modalTitle}>{title}</div>
-        {children}
-        <div style={editorStyles.modalActions}>{actions}</div>
-      </div>
-    </div>
-  );
-};
+const EditorModal: React.FC<EditorModalProps> = ({ actions, children, title, onDismiss, busy }) => (
+  <TmdModal title={title} onDismiss={onDismiss} busy={busy}>
+    {children}
+    <div style={editorStyles.modalActions}>{actions}</div>
+  </TmdModal>
+);
 
 function getGreeting(): string {
   const hour = new Date().getHours();
@@ -781,6 +740,7 @@ export const TmdEditor: React.FC<TmdEditorProps> = ({ tmd: initialTmd, refTmd, l
       {showDialog && (
         <EditorModal
           title="Новое упражнение"
+          onDismiss={() => setShowDialog(false)}
           actions={(
             <>
               <EditorButton onClick={() => setShowDialog(false)}>Отмена</EditorButton>
@@ -807,6 +767,7 @@ export const TmdEditor: React.FC<TmdEditorProps> = ({ tmd: initialTmd, refTmd, l
       {showDeleteDialog && (
         <EditorModal
           title="Удалить упражнение?"
+          onDismiss={cancelDeleteExercise}
           actions={(
             <>
               <EditorButton onClick={cancelDeleteExercise}>Нет</EditorButton>
@@ -820,6 +781,7 @@ export const TmdEditor: React.FC<TmdEditorProps> = ({ tmd: initialTmd, refTmd, l
       {showEditDialog && (
         <EditorModal
           title="Переименовать упражнение"
+          onDismiss={cancelEditExercise}
           actions={(
             <>
               <EditorButton onClick={cancelEditExercise}>Отмена</EditorButton>
@@ -846,6 +808,7 @@ export const TmdEditor: React.FC<TmdEditorProps> = ({ tmd: initialTmd, refTmd, l
       {showNoteDialog && (
         <EditorModal
           title="Примечание к упражнению"
+          onDismiss={cancelEditNote}
           actions={(
             <>
               <EditorButton onClick={cancelEditNote}>Отмена</EditorButton>
@@ -860,7 +823,7 @@ export const TmdEditor: React.FC<TmdEditorProps> = ({ tmd: initialTmd, refTmd, l
             onChange={e => setNoteEditValue(e.target.value)}
             style={usesMobileToolbar() ? { ...editorStyles.modalTextarea, fontSize: 16 } : editorStyles.modalTextarea}
             placeholder="Примечание (оставьте пустым, чтобы удалить)"
-            autoFocus
+            autoFocus={!usesMobileToolbar()}
           />
         </EditorModal>
       )}
@@ -868,6 +831,8 @@ export const TmdEditor: React.FC<TmdEditorProps> = ({ tmd: initialTmd, refTmd, l
       {showFileNameDialog && (
         <EditorModal
           title="Переименовать файл"
+          onDismiss={handleFileNameCancel}
+          busy={renaming}
           actions={(
             <>
               <EditorButton disabled={renaming} onClick={handleFileNameCancel}>Отмена</EditorButton>
@@ -888,7 +853,7 @@ export const TmdEditor: React.FC<TmdEditorProps> = ({ tmd: initialTmd, refTmd, l
             onChange={e => { setFileNameInput(e.target.value); setFileNameError(""); }}
             style={usesMobileToolbar() ? { ...editorStyles.modalInput, fontSize: 16 } : editorStyles.modalInput}
             placeholder="Имя файла"
-            autoFocus
+            autoFocus={!usesMobileToolbar()}
           />
           <div style={editorStyles.quickActions}>
             <EditorButton type="button" onClick={handleFileNameDate}>

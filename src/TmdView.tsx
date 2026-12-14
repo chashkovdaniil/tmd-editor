@@ -4,6 +4,7 @@ import * as ReactDOM from "react-dom";
 import { SqliteDashboard, SqliteDashboardError } from "./components/SqliteDashboard";
 import { saveSqliteSchedule, readPreviousSets, deleteWorkout, readExerciseHistory, saveCatalogItem, isSqliteDashboardCandidate, isSqliteDashboardMarker, readSqliteDashboard, readSqliteExercises, readWorkoutDetails, saveWorkoutSets, sqliteDashboardPath } from "./sqliteCatalog";
 import { watchSqliteDashboard } from "./sqliteDashboardWatch";
+import { TmdModalApp } from "./components/TmdModal";
 import { TmdEditor } from "./components/TmdEditor";
 import { MobileToolbarSpace } from "./components/MobileToolbarSpace";
 import { usesMobileToolbar } from "./mobileToolbar";
@@ -32,9 +33,10 @@ export class TmdView extends FileView {
   }
 
   private renderScreen(screen: React.ReactElement) {
-    ReactDOM.render(usesMobileToolbar()
-      ? <>{screen}<MobileToolbarSpace /></>
-      : screen, this.containerEl.children[1]);
+    ReactDOM.render(
+      <TmdModalApp.Provider value={this.app}>
+        {usesMobileToolbar() ? <>{screen}<MobileToolbarSpace /></> : screen}
+      </TmdModalApp.Provider>, this.containerEl.children[1]);
   }
 
   private showStatus(message: string) {

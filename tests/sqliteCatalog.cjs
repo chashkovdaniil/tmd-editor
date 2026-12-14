@@ -90,7 +90,7 @@ function loadPlugin(files = new Map(), folderPaths = [], viewBundle, isMobile = 
     require: name => {
       if (viewBundle && (name === "react" || name === "react/jsx-runtime")) return require(name);
       assert.equal(name, "obsidian", "no external runtime modules except Obsidian");
-      return { Plugin, Notice, TFile, TFolder, PluginSettingTab: class {}, FileView, Platform: { isMobile } };
+      return { Plugin, Notice, TFile, TFolder, Modal: class {}, PluginSettingTab: class {}, FileView, Platform: { isMobile } };
     },
     atob,
     TextDecoder,
@@ -265,7 +265,9 @@ function bundleForViews() {
 }
 
 function viewState(view) {
-  return view.containerEl.children[1].rendered;
+  const provider = view.containerEl.children[1].rendered;
+  assert.equal(provider.props.value, view.app, "modal host uses the app for this view");
+  return provider.props.children;
 }
 
 test("opening main.tmd reads its sibling schema and sample rows without writing", async () => {

@@ -1,4 +1,5 @@
 import * as React from "react";
+import { usesMobileToolbar } from "../mobileToolbar";
 import type { CatalogExercise } from "../exerciseCatalog";
 
 interface Props {
@@ -52,7 +53,7 @@ export function ExerciseNameField({ value, onChange, items, failed, onCancel, on
   return (
     <div style={{ marginBottom: 16 }}>
       <input
-        type="text" autoFocus autoComplete="off" role="combobox"
+        type="text" autoFocus={!usesMobileToolbar()} autoComplete="off" role="combobox"
         aria-label="Название упражнения" aria-autocomplete="list"
         aria-expanded={matches.length > 0}
         aria-controls={matches.length ? listId : undefined}
