@@ -1,10 +1,11 @@
 import * as React from "react";
 import { Notice, setIcon, type IconName } from "obsidian";
 import { WorkoutAutosave, type WorkoutDraft, type SaveWorkout } from "../workoutAutosave";
+import { WorkoutSummaryPreview } from "./WorkoutSummaryPreview";
 import { WorkoutMetadataDialog } from "./WorkoutMetadataDialog";
 import { previousSetHint, intensityHints } from "../weightHints";
 import { parseWorkoutTitle, type Intensity } from "../trainingSchedule";
-import type { Exercise, PreviousSets, Group, WorkoutDetails } from "../sqliteCatalog";
+import type { Exercise, HistoryEntry, PreviousSets, Group, WorkoutDetails, WorkoutListRow } from "../sqliteCatalog";
 import { templateDraft, exerciseDraft, makeSetDraft, type ExerciseDraft, type SetDraft } from "../workoutSetDraft";
 import { Alert, AlertDescription } from "./shadcn/alert";
 import { Button } from "./shadcn/button";
@@ -169,8 +170,9 @@ function usePreviousSets(load: LoadPreviousSets, date: string | undefined, inten
   return snapshot?.key === key ? snapshot.sets : undefined;
 }
 
-export function WorkoutPage({ catalog, loadPreviousSets, workoutFlush, workout, template, onDelete, groups, date, title, onBack, onSaveSets, onSaved, loadCatalog, children }: React.PropsWithChildren<{
+export function WorkoutPage({ catalog, loadPreviousSets, loadHistory, archive, workoutFlush, workout, template, onDelete, groups, date, title, onBack, onSaveSets, onSaved, loadCatalog, children }: React.PropsWithChildren<{
   catalog: Exercise[]; loadPreviousSets: LoadPreviousSets;
+  loadHistory: (id: number) => Promise<HistoryEntry[]>; archive: WorkoutListRow[];
   workoutFlush: { current?: () => Promise<void> };
   template?: WorkoutDetails; onDelete: (baseline: WorkoutDetails) => Promise<void>;
   groups: Group[]; workout?: WorkoutDetails; date?: string; title: string; onBack: () => void;
@@ -383,6 +385,9 @@ export function WorkoutPage({ catalog, loadPreviousSets, workoutFlush, workout, 
           </React.Fragment>
         );
       })}
+      {shown && displayDate && <WorkoutSummaryPreview id={shown.id} date={displayDate}
+        catalog={catalog} exercises={exercises} rows={rows} previous={previous}
+        intensity={intensity} archive={archive} loadHistory={loadHistory} />}
       {dialog && (
         <WorkoutExerciseDialog action={dialog} loadCatalog={loadCatalog} onClose={() => setDialog(null)} onConfirm={applyExercise} />
       )}
