@@ -5,6 +5,8 @@ import { SqliteDashboard, SqliteDashboardError } from "./components/SqliteDashbo
 import { saveSqliteSchedule, readPreviousSets, deleteWorkout, readExerciseHistory, saveCatalogItem, isSqliteDashboardCandidate, isSqliteDashboardMarker, readSqliteDashboard, readSqliteExercises, readWorkoutDetails, saveWorkoutSets, sqliteDashboardPath } from "./sqliteCatalog";
 import { watchSqliteDashboard } from "./sqliteDashboardWatch";
 import { TmdEditor } from "./components/TmdEditor";
+import { MobileToolbarSpace } from "./components/MobileToolbarSpace";
+import { usesMobileToolbar } from "./mobileToolbar";
 import { loadExerciseCatalog } from "./exerciseCatalog";
 import type TmdPlugin from "./main";
 import type { TmdFile } from "./TmdParser";
@@ -29,12 +31,17 @@ export class TmdView extends FileView {
     return "TMD Workout Editor";
   }
 
+  private renderScreen(screen: React.ReactElement) {
+    ReactDOM.render(usesMobileToolbar()
+      ? <>{screen}<MobileToolbarSpace /></>
+      : screen, this.containerEl.children[1]);
+  }
+
   private showStatus(message: string) {
-    ReactDOM.render(
+    this.renderScreen(
       <div style={{ padding: 32, color: "var(--text-muted)", textAlign: "center" }}>
         {message}
-      </div>,
-      this.containerEl.children[1]
+      </div>
     );
   }
 
@@ -56,9 +63,8 @@ export class TmdView extends FileView {
         }
       } catch (error) {
         if (generation !== this.generation) return;
-        ReactDOM.render(
-          <SqliteDashboardError error={String(error)} retry={refresh} />,
-          this.containerEl.children[1]
+        this.renderScreen(
+          <SqliteDashboardError error={String(error)} retry={refresh} />
         );
         return;
       }
@@ -88,7 +94,7 @@ export class TmdView extends FileView {
       }
     };
 
-    ReactDOM.render(
+    this.renderScreen(
       <TmdEditor
         key={generation}
         tmd={tmd}
@@ -107,8 +113,7 @@ export class TmdView extends FileView {
         showQuotes={this.plugin.settings.showQuotes}
         showTimer={this.plugin.settings.showTimer}
         showGreeting={this.plugin.settings.showGreeting}
-      />,
-      this.containerEl.children[1]
+      />
     );
   }
 
@@ -124,7 +129,7 @@ export class TmdView extends FileView {
 
     const paint = (syncError?: string) => {
       if (generation !== this.generation) return;
-      ReactDOM.render(
+      this.renderScreen(
         snapshot ? (
           <SqliteDashboard workoutFlush={this.workoutFlush} key={generation} {...snapshot} syncError={syncError} loadWorkout={loadWorkout}
             loadCatalog={loadCatalog} loadPreviousSets={loadPreviousSets} loadHistory={loadHistory}
@@ -138,8 +143,7 @@ export class TmdView extends FileView {
                 paint();
               }
             }} />
-        ) : <SqliteDashboardError error={syncError ?? ""} />,
-        this.containerEl.children[1]
+        ) : <SqliteDashboardError error={syncError ?? ""} />
       );
     };
 

@@ -2,6 +2,7 @@ import * as React from "react";
 import { Notice, setIcon, type IconName } from "obsidian";
 import { WorkoutAutosave, type WorkoutDraft, type SaveWorkout } from "../workoutAutosave";
 import { WorkoutSummaryPreview } from "./WorkoutSummaryPreview";
+import { MOBILE_TOOLBAR_SPACE, usesMobileToolbar } from "../mobileToolbar";
 import { WorkoutMetadataDialog } from "./WorkoutMetadataDialog";
 import { previousSetHint, intensityHints } from "../weightHints";
 import { parseWorkoutTitle, type Intensity } from "../trainingSchedule";
@@ -392,7 +393,7 @@ export function WorkoutPage({ catalog, loadPreviousSets, loadHistory, archive, w
         <WorkoutExerciseDialog action={dialog} loadCatalog={loadCatalog} onClose={() => setDialog(null)} onConfirm={applyExercise} />
       )}
       {error && (
-        <footer className="tmd-sticky tmd-bottom-0 tmd-z-[3] tmd-rounded-md tmd-bg-background tmd-py-2">
+        <footer style={usesMobileToolbar() ? { bottom: MOBILE_TOOLBAR_SPACE } : undefined} className="tmd-sticky tmd-bottom-0 tmd-z-[3] tmd-rounded-md tmd-bg-background tmd-py-2">
           <Alert role="alert" variant="destructive"><AlertDescription>{error}</AlertDescription></Alert>
           {autosave.busy && <div className="tmd-flex tmd-justify-end tmd-gap-2 tmd-mt-2">
             <Button type="button" variant="outline" disabled={saving} onClick={() => {

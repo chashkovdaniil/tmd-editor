@@ -1,4 +1,6 @@
 import * as React from "react";
+import { ChevronDown } from "lucide-react";
+import { usesMobileToolbar } from "../mobileToolbar";
 import type { WorkoutListRow, Group } from "../sqliteCatalog";
 import { MUSCLES, parseWorkoutTitle, formatWorkoutTitle } from "../trainingSchedule";
 import { Button } from "./shadcn/button";
@@ -16,15 +18,20 @@ export function WorkoutMetadataDialog({ initial, groups, onApply, onClose }: {
   onClose: () => void;
 }) {
   const ref = React.useRef<HTMLDialogElement>(null);
+  const heading = React.useRef<HTMLHeadingElement>(null);
   const [portal, setPortal] = React.useState<HTMLDivElement | null>(null);
   const id = React.useId();
   const names = [...new Set([...groups.map(group => group.name), ...MUSCLES.map(([, name]) => name)])];
   const [date, setDate] = React.useState(initial.date);
   const [fields, setFields] = React.useState(() => parseWorkoutTitle(initial.title, names));
   const title = formatWorkoutTitle(fields);
+  const groupValue = fields.group ? "+" + fields.group : "-";
+  const setGroup = (value: string) => setFields(current => ({ ...current, group: value.slice(1) }));
   const valid = /^\d{4}-\d{2}-\d{2}$/.test(date);
   React.useEffect(() => {
     const dialog = ref.current;
+    // The date input would otherwise receive the dialog's initial focus.
+    heading.current?.setAttribute("autofocus", "");
     dialog?.showModal();
     return () => { if (dialog?.open) dialog.close(); };
   }, []);
@@ -37,7 +44,7 @@ export function WorkoutMetadataDialog({ initial, groups, onApply, onClose }: {
         event.preventDefault();
         if (valid) onApply({ date, title });
       }}>
-        <h3 id={id} className="tmd-m-0 tmd-text-lg tmd-font-semibold">Изменить тренировку</h3>
+        <h3 id={id} ref={heading} tabIndex={-1} className="tmd-m-0 tmd-text-lg tmd-font-semibold focus:tmd-outline-none">Изменить тренировку</h3>
         <div className="tmd-grid tmd-gap-2 tmd-min-w-0">
           <Label htmlFor={id + "-date"}>Дата</Label>
           <Input type="date" id={id + "-date"} required min="0001-01-01" max="9999-12-31"
@@ -45,13 +52,25 @@ export function WorkoutMetadataDialog({ initial, groups, onApply, onClose }: {
         </div>
         <div className="tmd-grid tmd-gap-2 tmd-min-w-0">
           <Label htmlFor={id + "-group"}>Группа мышц</Label>
-          <Select value={fields.group ? "+" + fields.group : "-"} onValueChange={value => setFields({ ...fields, group: value.slice(1) })}>
-            <SelectTrigger id={id + "-group"}><SelectValue placeholder="Без группы" /></SelectTrigger>
-            <SelectContent portalContainer={portal} sideOffset={4} collisionPadding={8}>
-              <SelectItem value="-">Без группы</SelectItem>
-              {names.map(name => <SelectItem key={name} value={"+" + name}>{name}</SelectItem>)}
-            </SelectContent>
-          </Select>
+          {usesMobileToolbar() ? (
+            <div className="tmd-relative">
+              {/* A system picker can't be clipped by the scrolling dialog or fight Radix scroll controls. */}
+              <select id={id + "-group"} value={groupValue} onChange={event => setGroup(event.currentTarget.value)}
+                className="tmd-h-9 tmd-w-full tmd-appearance-none tmd-rounded-md tmd-border tmd-border-solid tmd-border-input tmd-bg-transparent tmd-px-3 tmd-pr-9 tmd-text-base tmd-text-foreground focus-visible:tmd-outline-none focus-visible:tmd-ring-1 focus-visible:tmd-ring-ring">
+                <option value="-">Без группы</option>
+                {names.map(name => <option key={name} value={"+" + name}>{name}</option>)}
+              </select>
+              <ChevronDown aria-hidden className="tmd-pointer-events-none tmd-absolute tmd-right-3 tmd-top-1/2 tmd-h-4 tmd-w-4 -tmd-translate-y-1/2 tmd-opacity-50" />
+            </div>
+          ) : (
+            <Select value={groupValue} onValueChange={setGroup}>
+              <SelectTrigger id={id + "-group"}><SelectValue placeholder="Без группы" /></SelectTrigger>
+              <SelectContent portalContainer={portal} sideOffset={4} collisionPadding={8}>
+                <SelectItem value="-">Без группы</SelectItem>
+                {names.map(name => <SelectItem key={name} value={"+" + name}>{name}</SelectItem>)}
+              </SelectContent>
+            </Select>
+          )}
         </div>
         <div className="tmd-grid tmd-gap-2">
           <Label id={id + "-intensity"}>Нагрузка</Label>
