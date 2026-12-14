@@ -1,4 +1,6 @@
 import * as React from "react";
+import { fitDialogAroundKeyboard } from "../mobileKeyboard";
+import { usesMobileToolbar } from "../mobileToolbar";
 import { EditorButton, tmdUi } from "./tmdUi";
 import { AddSetButton, WorkoutExerciseCard, WorkoutTitleCard, workoutUi } from "./WorkoutLayout";
 import { TmdFile, TmdExercise } from "../TmdParser";
@@ -59,6 +61,8 @@ const editorStyles: Record<string, React.CSSProperties> = {
     alignItems: "center",
     justifyContent: "center",
     padding: 20,
+    paddingTop: "calc(20px + var(--tmd-keyboard-top, 0px))",
+    paddingBottom: "max(20px, calc(20px + 100vh - var(--tmd-keyboard-top, 0px) - var(--tmd-keyboard-height, 100vh)))",
     boxSizing: "border-box",
     background: "rgba(0, 0, 0, 0.45)",
     zIndex: 1000,
@@ -175,15 +179,22 @@ interface EditorModalProps {
   title: string;
 }
 
-const EditorModal: React.FC<EditorModalProps> = ({ actions, children, title }) => (
-  <div style={editorStyles.modalOverlay}>
-    <div style={editorStyles.modal}>
-      <div style={editorStyles.modalTitle}>{title}</div>
-      {children}
-      <div style={editorStyles.modalActions}>{actions}</div>
+const EditorModal: React.FC<EditorModalProps> = ({ actions, children, title }) => {
+  const overlay = React.useRef<HTMLDivElement>(null);
+  const panel = React.useRef<HTMLDivElement>(null);
+  React.useEffect(() => {
+    if (overlay.current && panel.current) return fitDialogAroundKeyboard(overlay.current, panel.current);
+  }, []);
+  return (
+    <div ref={overlay} style={editorStyles.modalOverlay}>
+      <div ref={panel} style={editorStyles.modal}>
+        <div style={editorStyles.modalTitle}>{title}</div>
+        {children}
+        <div style={editorStyles.modalActions}>{actions}</div>
+      </div>
     </div>
-  </div>
-);
+  );
+};
 
 function getGreeting(): string {
   const hour = new Date().getHours();
@@ -847,7 +858,7 @@ export const TmdEditor: React.FC<TmdEditorProps> = ({ tmd: initialTmd, refTmd, l
           <textarea
             value={noteEditValue}
             onChange={e => setNoteEditValue(e.target.value)}
-            style={editorStyles.modalTextarea as React.CSSProperties}
+            style={usesMobileToolbar() ? { ...editorStyles.modalTextarea, fontSize: 16 } : editorStyles.modalTextarea}
             placeholder="Примечание (оставьте пустым, чтобы удалить)"
             autoFocus
           />
@@ -875,7 +886,7 @@ export const TmdEditor: React.FC<TmdEditorProps> = ({ tmd: initialTmd, refTmd, l
             disabled={renaming}
             value={fileNameInput}
             onChange={e => { setFileNameInput(e.target.value); setFileNameError(""); }}
-            style={editorStyles.modalInput}
+            style={usesMobileToolbar() ? { ...editorStyles.modalInput, fontSize: 16 } : editorStyles.modalInput}
             placeholder="Имя файла"
             autoFocus
           />

@@ -1,4 +1,5 @@
 import * as React from "react";
+import { fitDialogAroundKeyboard } from "../mobileKeyboard";
 import type { CatalogExercise } from "../exerciseCatalog";
 import type { ExerciseDraft } from "../workoutSetDraft";
 import { ExerciseNameField } from "./ExerciseNameField";
@@ -25,7 +26,11 @@ export function WorkoutExerciseDialog({ action, loadCatalog, onClose, onConfirm 
   React.useEffect(() => {
     const dialog = ref.current;
     dialog?.showModal();
-    return () => { if (dialog?.open) dialog.close(); };
+    const stop = dialog && fitDialogAroundKeyboard(dialog);
+    return () => {
+      stop?.();
+      if (dialog?.open) dialog.close();
+    };
   }, []);
   React.useEffect(() => {
     if (!editingName) return;

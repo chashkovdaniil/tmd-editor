@@ -133,7 +133,7 @@ export function TrainingScheduleSettings({ schedule, onSave, onBack, onCancel }:
           )}
 
           <Label className="tmd-mt-3 tmd-block tmd-text-sm tmd-font-medium" htmlFor={id + "-start"}>Дата начала цикла</Label>
-          <Input id={id + "-start"} className={field + " tmd-mt-1 tmd-max-w-48"} type="date" value={draft.startDate}
+          <Input id={id + "-start"} className={field + " tmd-mt-1 tmd-schedule-date"} type="date" value={draft.startDate}
             onChange={event => setDraft(old => ({ ...old, startDate: event.target.value }))} />
 
           <div className="tmd-mb-2 tmd-mt-4 tmd-flex tmd-flex-wrap tmd-items-center tmd-justify-between tmd-gap-2">
